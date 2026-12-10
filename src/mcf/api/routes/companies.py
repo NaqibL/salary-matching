@@ -86,6 +86,9 @@ class CompanyStatsRow(BaseModel):
     ssic_code_2020: str | None = None
     ssic_description: str | None = None
     is_agency: bool = False
+    # SGSAL-032: agency | government | gov_linked | major | None, and the stated basis for it
+    employer_type: str | None = None
+    employer_basis: str | None = None
     top_family_share: float | None = None
     family_active_count: int | None = None
     family_median_salary: int | None = None
@@ -225,7 +228,7 @@ def get_popular_companies(
     ttl_seconds=TTL_DASHBOARD,
     key_prefix="companies:stats",
     key_builder=lambda **kw: "|".join(
-        str(kw.get(k)) for k in ("family", "category", "q", "agency", "min_active", "sort", "limit")
+        str(kw.get(k)) for k in ("family", "category", "q", "agency", "employer_type", "min_active", "sort", "limit")
     ),
 )
 def get_company_stats(
@@ -234,17 +237,20 @@ def get_company_stats(
     category: str | None = Query(default=None, max_length=64),
     q: str | None = Query(default=None, max_length=80),
     agency: Literal["all", "direct", "agency"] = Query(default="all"),
+    employer_type: Literal["all", "direct", "agency", "government", "gov_linked", "public", "major"] | None = Query(default=None),
     min_active: int = Query(default=10, ge=1, le=1000),
     sort: Literal["openings", "distinct", "repost_rate", "median_salary"] = Query(default="openings"),
     limit: int = Query(default=50, ge=1, le=200),
     store: Storage = Depends(get_store),
 ) -> CompanyStatsResponse:
-    """Ranked companies from the company_stats view (SGSAL-026)."""
+    """Ranked companies from the company_stats view (SGSAL-026). ``employer_type`` (SGSAL-032)
+    supersedes ``agency`` when given."""
     out = store.get_company_stats(
         family=family or None,
         category=category or None,
         q=(q or "").strip() or None,
         agency=agency,
+        employer_type=employer_type,
         min_active=min_active,
         sort=sort,
         limit=limit,

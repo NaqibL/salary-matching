@@ -61,7 +61,18 @@ SELECT content_hash,
   FROM ranked
  GROUP BY content_hash"""
 
-# SGSAL-028: must stay identical to scripts/migrations/027_company_stats_v3.sql.
+# SGSAL-032: must stay identical to scripts/migrations/029_employer_types.sql.
+_COMPANY_LABELS_DDL = """CREATE TABLE IF NOT EXISTS company_labels (
+    match_key   TEXT PRIMARY KEY,
+    match_kind  TEXT NOT NULL CHECK (match_kind IN ('uen', 'name')),
+    label       TEXT NOT NULL CHECK (label IN ('government', 'gov_linked', 'major')),
+    basis       TEXT NOT NULL,
+    source_url  TEXT,
+    added_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+)"""
+
+# SGSAL-028/032: must stay identical to the company_stats statement in
+# scripts/migrations/029_employer_types.sql.
 _COMPANY_STATS_VIEW_SQL = r"""CREATE MATERIALIZED VIEW IF NOT EXISTS company_stats AS
 WITH base AS (
     SELECT j.job_uuid,
@@ -86,10 +97,21 @@ WITH base AS (
                 AND c.ssic_code_2020 !~ '^(72|84|85|86|91|94)'
                 AND COALESCE(j.company_canonical, j.company_name)
                     ~* '(recruit|staffing|headhunt|employment agenc|personnel|human resource|\mhr\M|manpower)'
-                AND COALESCE(j.company_canonical, j.company_name) !~* 'ministry'))  AS agency_row
+                AND COALESCE(j.company_canonical, j.company_name) !~* 'ministry'))  AS agency_row,
+           -- SGSAL-032 employer types: Careers@Gov source, UEN entity type GA (government agency),
+           -- curated company_labels row (UEN match first). GB and GS are NOT rules: they also
+           -- cover the Law Society and independent schools, so statutory boards are curated.
+           (j.job_uuid LIKE 'cag:%')                                    AS cag_row,
+           (c.uen ~ '^[ST]\d{2}GA')                                    AS gov_uen_row,
+           COALESCE(lu.basis, ln.basis)                                 AS cur_basis,
+           CASE COALESCE(lu.label, ln.label)
+                WHEN 'government' THEN 1 WHEN 'gov_linked' THEN 2 WHEN 'major' THEN 3 END AS cur_rank
       FROM jobs j
       LEFT JOIN posting_groups pg ON pg.content_hash = j.content_hash
       LEFT JOIN companies c ON c.company_key = lower(j.company_name)
+      LEFT JOIN company_labels lu ON lu.match_kind = 'uen' AND lu.match_key = c.uen
+      LEFT JOIN company_labels ln ON ln.match_kind = 'name'
+                                 AND ln.match_key = lower(COALESCE(j.company_canonical, j.company_name))
      WHERE j.company_name IS NOT NULL
        AND COALESCE(j.company_canonical, j.company_name) NOT IN
            (SELECT canonical_name FROM company_aliases WHERE is_excluded = TRUE)
@@ -135,7 +157,13 @@ WITH base AS (
            max(last_seen_at)                                                            AS last_seen,
            mode() WITHIN GROUP (ORDER BY ssic_code_2020)                                AS ssic_code_2020,
            mode() WITHIN GROUP (ORDER BY ssic_description)                              AS ssic_description,
-           COALESCE(bool_or(agency_row), FALSE)                                         AS is_agency
+           COALESCE(bool_or(agency_row), FALSE)                                         AS is_agency,
+           COALESCE(bool_or(gov_uen_row), FALSE)                                        AS gov_uen,
+           bool_and(cag_row)                                                            AS all_cag,
+           min(cur_rank)                                                                AS cur_rank,
+           (array_agg(cur_basis ORDER BY cur_rank) FILTER (WHERE cur_rank IS NOT NULL))[1] AS cur_basis,
+           -- exact spellings behind this key, so scoped searches can use the jobs company indexes
+           array_agg(DISTINCT company)                                                  AS name_variants
       FROM base
      GROUP BY company_key
 )
@@ -150,7 +178,17 @@ SELECT a.company_key, a.company, a.active_count, a.distinct_postings, a.reposted
        COALESCE(fs.family_salary_n, '{}'::jsonb)   AS family_salary_n,
        COALESCE(c.category_counts, '{}'::jsonb)    AS category_counts,
        a.total_seen, a.first_seen, a.last_seen,
-       a.ssic_code_2020, a.ssic_description, a.is_agency
+       a.ssic_code_2020, a.ssic_description, a.is_agency,
+       -- precedence: agency, government, government-linked, major employer; NULL = untagged
+       CASE WHEN a.is_agency THEN 'agency'
+            WHEN a.gov_uen OR a.all_cag OR a.cur_rank = 1 THEN 'government'
+            WHEN a.cur_rank = 2 THEN 'gov_linked'
+            WHEN a.cur_rank = 3 THEN 'major' END                        AS employer_type,
+       CASE WHEN a.is_agency THEN NULL
+            WHEN a.cur_rank IS NOT NULL THEN a.cur_basis
+            WHEN a.gov_uen THEN 'Registered as a government agency'
+            WHEN a.all_cag THEN 'Listed on Careers@Gov' END              AS employer_basis,
+       a.name_variants
   FROM agg a
   LEFT JOIN fam f USING (company_key)
   LEFT JOIN famsal fs USING (company_key)
@@ -400,10 +438,13 @@ class PostgresStore(Storage):
             # SGSAL-028 companies registry (migration 025) — must precede company_stats, which joins it.
             _COMPANIES_DDL,
             "CREATE INDEX IF NOT EXISTS idx_companies_uen ON companies (uen)",
-            # SGSAL-026/028 company_stats (migration 026). Production migrated by hand.
+            # SGSAL-032 curated employer labels (migration 029) — must precede company_stats.
+            _COMPANY_LABELS_DDL,
+            # SGSAL-026/028/032 company_stats (migration 029). Production migrated by hand.
             _COMPANY_STATS_VIEW_SQL,
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_company_stats_key ON company_stats (company_key)",
             "CREATE INDEX IF NOT EXISTS idx_company_stats_active ON company_stats (active_count DESC)",
+            "CREATE INDEX IF NOT EXISTS idx_company_stats_employer_type ON company_stats (employer_type)",
             # SGSAL-030 market_stats (migration 028): depends on posting_groups and company_stats.
             _MARKET_STATS_VIEW_SQL,
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_market_stats_key ON market_stats (dimension, key)",
@@ -2995,8 +3036,19 @@ class PostgresStore(Storage):
         "company_key, company, active_count, distinct_postings, reposted_count, "
         "multi_company_count, max_repost_count, median_salary, salary_sample, "
         "role_family_counts, family_count, top_family, top_family_share, category_counts, "
-        "total_seen, first_seen, last_seen, ssic_code_2020, ssic_description, is_agency"
+        "total_seen, first_seen, last_seen, ssic_code_2020, ssic_description, is_agency, "
+        "employer_type, employer_basis"
     )
+    # SGSAL-032: employer_type filter values -> WHERE clause. "direct" = not an agency,
+    # "public" = government or government-linked. Anything else means no filter.
+    _EMPLOYER_TYPE_WHERE = {
+        "direct": "employer_type IS DISTINCT FROM 'agency'",
+        "agency": "employer_type = 'agency'",
+        "government": "employer_type = 'government'",
+        "gov_linked": "employer_type = 'gov_linked'",
+        "major": "employer_type = 'major'",
+        "public": "employer_type IN ('government', 'gov_linked')",
+    }
     _COMPANY_SORTS = {
         "openings": "COALESCE(%(family_count_expr)s, active_count) DESC",
         "distinct": "distinct_postings DESC",
@@ -3041,12 +3093,13 @@ class PostgresStore(Storage):
         category: str | None = None,
         q: str | None = None,
         agency: str = "all",
+        employer_type: str | None = None,
         min_active: int = 10,
         sort: str = "openings",
         limit: int = 50,
     ) -> dict:
-        if agency not in ("all", "direct", "agency"):
-            agency = "all"
+        # employer_type supersedes the legacy agency argument (all | direct | agency).
+        employer_filter = self._EMPLOYER_TYPE_WHERE.get(employer_type if employer_type is not None else agency)
         family_expr = "(role_family_counts->>%(family)s)::int" if family else "NULL::int"
         family_median_expr = "(family_medians->>%(family)s)::int" if family else "NULL::int"
         family_n_expr = "(family_salary_n->>%(family)s)::int" if family else "NULL::int"
@@ -3063,10 +3116,8 @@ class PostgresStore(Storage):
             where.append("category_counts ? %(category)s")
         if q:
             where.append("company ILIKE %(q)s")
-        if agency == "direct":
-            where.append("is_agency = FALSE")
-        elif agency == "agency":
-            where.append("is_agency = TRUE")
+        if employer_filter:
+            where.append(employer_filter)
         params = {
             "family": family,
             "category": category,
@@ -3104,7 +3155,7 @@ class PostgresStore(Storage):
                 )
                 total, openings, median = cur.fetchone()
         except (psycopg2.errors.UndefinedTable, psycopg2.errors.UndefinedColumn):
-            logger.warning("company_stats view missing or outdated - run scripts/migrations/027_company_stats_v3.sql")
+            logger.warning("company_stats view missing or outdated - run scripts/migrations/029_employer_types.sql")
             return empty
         return {
             "rows": rows,
@@ -3293,6 +3344,85 @@ class PostgresStore(Storage):
             return [(r[0], r[1]) for r in cur.fetchall()]
 
     _AGENCY_SSIC_CLAUSE = "(c.ssic_code_2020 LIKE %s OR (c.ssic_code_2020 IS NULL AND c.ssic_code LIKE %s))"
+
+    def get_employer_type_keys(self) -> dict[str, tuple[str, str | None]]:
+        """Every spelling (canonical key and raw active-job company names) of each labelled
+        company -> (employer_type, employer_basis), straight from ``company_stats`` so card
+        tags and the companies page can never disagree. {} before migration 029."""
+        try:
+            with self._cur() as cur:
+                cur.execute(
+                    """
+                    SELECT company_key, employer_type, employer_basis
+                      FROM company_stats WHERE employer_type IS NOT NULL
+                    UNION
+                    SELECT DISTINCT lower(j.company_name), cs.employer_type, cs.employer_basis
+                      FROM jobs j
+                      JOIN company_stats cs
+                        ON cs.company_key = lower(COALESCE(j.company_canonical, j.company_name))
+                     WHERE j.is_active = TRUE AND j.company_name IS NOT NULL
+                       AND cs.employer_type IS NOT NULL
+                    """
+                )
+                out: dict[str, tuple[str, str | None]] = {}
+                for key, etype, basis in cur.fetchall():
+                    # a raw name that is also another company's canonical key keeps the canonical row
+                    if key and key not in out:
+                        out[key] = (etype, basis)
+                return out
+        except (psycopg2.errors.UndefinedTable, psycopg2.errors.UndefinedColumn):
+            return {}
+
+    def get_jobs_ranked_by_employer_types(
+        self,
+        query_embedding: Sequence[float],
+        employer_types: Sequence[str],
+        limit: int = 200,
+    ) -> list[tuple[str, float, Any]]:
+        types = sorted({t for t in employer_types if t})
+        if not types:
+            return []
+        emb_str = json.dumps([float(x) for x in query_embedding])
+        try:
+            with self._transaction_cur() as cur:
+                # Exact scan over these companies' OPEN postings (no HNSW; a few thousand vectors).
+                # Measured 2026-12-11: ~0.2 s warm, but ~1.3 ms per vector on a cold cache, and
+                # scanning their closed history too took 5-11 s cold — hence open-only and a
+                # hard cap; the caller falls back to filtering the nearest ads on [].
+                cur.execute("SET LOCAL statement_timeout = '6s'")
+                # name_variants holds the exact spellings, so the two branches use
+                # idx_jobs_company_canonical / idx_jobs_company_name (migration 018).
+                cur.execute(
+                    """
+                    WITH names AS MATERIALIZED (
+                        SELECT array_agg(DISTINCT v) AS v
+                          FROM company_stats cs, unnest(cs.name_variants) AS v
+                         WHERE cs.employer_type = ANY(%s)
+                    )
+                    SELECT c.job_uuid, (e.embedding::halfvec(768) <=> %s::halfvec(768)) AS distance, c.last_seen_at
+                      FROM (
+                          SELECT COALESCE(j.canonical_job_uuid, j.job_uuid) AS cu
+                            FROM jobs j, names
+                           WHERE j.company_canonical = ANY(names.v) AND j.is_active = TRUE
+                          UNION
+                          SELECT COALESCE(j.canonical_job_uuid, j.job_uuid) AS cu
+                            FROM jobs j, names
+                           WHERE j.company_canonical IS NULL AND j.company_name = ANY(names.v)
+                             AND j.is_active = TRUE
+                      ) m
+                      JOIN job_embeddings e ON e.job_uuid = m.cu AND e.embedding IS NOT NULL
+                      JOIN jobs c ON c.job_uuid = m.cu
+                     ORDER BY distance ASC
+                     LIMIT %s
+                    """,
+                    (types, emb_str, max(1, int(limit))),
+                )
+                return [(r[0], float(r[1]), r[2]) for r in cur.fetchall()]
+        except (psycopg2.errors.UndefinedTable, psycopg2.errors.UndefinedColumn):
+            return []
+        except psycopg2.errors.QueryCanceled:
+            logger.warning("scoped employer-type search timed out for %s", types)
+            return []
 
     def get_agency_company_keys(self) -> set[str]:
         """Every spelling (canonical key and raw job company names) of companies that

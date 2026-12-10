@@ -7,7 +7,7 @@ import { Building2, Search } from 'lucide-react'
 import { companiesApi, dashboardApi } from '@/lib/api'
 import type { CompanyAgencyFilter, CompanyStatsResponse, CompanyStatsSort, RoleFamilyRow } from '@/lib/types'
 import { familyLabel } from '@/lib/roleFamilies'
-import { AGENCY_TOOLTIP } from '@/app/components/AgencyTag'
+import { EMPLOYER_TOOLTIP } from '@/app/components/EmployerTag'
 import { Layout } from '@/app/components/layout'
 import NavUserActions from '@/app/components/NavUserActions'
 import { Card, CardBody, EmptyState, PageHeader } from '@/components/design'
@@ -16,12 +16,15 @@ import { CompanyStatsTable, POSTED_BEFORE_TIP } from './CompanyStatsTable'
 const MIN_ACTIVE_OPTIONS = [10, 3, 1] as const
 const SORTS: CompanyStatsSort[] = ['openings', 'distinct', 'repost_rate', 'median_salary']
 
-/** Who placed the ads. URL param `who`; default direct employers (SGSAL-030). */
+/** Who placed the ads. URL param `who`; default direct employers (SGSAL-030, employer types SGSAL-032). */
 const WHO: Array<{ value: CompanyAgencyFilter; label: string; title: string }> = [
   { value: 'direct', label: 'Direct employers', title: 'Companies hiring for themselves' },
-  { value: 'agency', label: 'Recruitment agencies', title: AGENCY_TOOLTIP },
+  { value: 'public', label: 'Government & linked', title: `${EMPLOYER_TOOLTIP.government} ${EMPLOYER_TOOLTIP.gov_linked}` },
+  { value: 'major', label: 'Major employers', title: EMPLOYER_TOOLTIP.major },
+  { value: 'agency', label: 'Recruitment agencies', title: EMPLOYER_TOOLTIP.agency },
   { value: 'all', label: 'All', title: 'Every company with a live ad' },
 ]
+const WHO_VALUES = new Set<string>(WHO.map((w) => w.value))
 
 const selectCls =
   'rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50'
@@ -42,7 +45,8 @@ function CompaniesExplorer() {
   const family = sp.get('family') ?? ''
   const category = sp.get('category') ?? ''
   const whoParam = sp.get('who')
-  const who: CompanyAgencyFilter = whoParam === 'agency' || whoParam === 'all' ? whoParam : sp.get('agencies') === 'show' ? 'all' : 'direct'
+  const who: CompanyAgencyFilter =
+    whoParam && WHO_VALUES.has(whoParam) ? (whoParam as CompanyAgencyFilter) : sp.get('agencies') === 'show' ? 'all' : 'direct'
   // Default floor: 10 openings company-wide, 3 within a chosen job type (the floor is type-scoped then).
   const minActive = Number(sp.get('min_active')) || (family ? 3 : 10)
   const [query, setQuery] = useState(sp.get('q') ?? '')
@@ -77,7 +81,7 @@ function CompaniesExplorer() {
   // A name search looks at everyone (no floor, every poster); otherwise the segmented control decides.
   const agency: CompanyAgencyFilter = q ? 'all' : who
   const effectiveMin = q ? 1 : minActive
-  const params = { family, category, q, agency, min_active: effectiveMin, sort, limit: 100 } as const
+  const params = { family, category, q, employer_type: agency, min_active: effectiveMin, sort, limit: 100 } as const
   const { data, isLoading, error } = useSWR<CompanyStatsResponse>(
     ['companies-stats', JSON.stringify(params)],
     () => companiesApi.getStats(params),
@@ -85,7 +89,7 @@ function CompaniesExplorer() {
   )
   // Size of the other half, so the strip always names both (same filters).
   const otherAgency: CompanyAgencyFilter | null = agency === 'direct' ? 'agency' : agency === 'agency' ? 'direct' : null
-  const otherParams = { family, category, agency: otherAgency ?? 'agency', min_active: effectiveMin, limit: 1 } as const
+  const otherParams = { family, category, employer_type: otherAgency ?? 'agency', min_active: effectiveMin, limit: 1 } as const
   const { data: other } = useSWR<CompanyStatsResponse>(
     otherAgency ? ['companies-stats-other', JSON.stringify(otherParams)] : null,
     () => companiesApi.getStats(otherParams),
@@ -103,7 +107,15 @@ function CompaniesExplorer() {
   const subtitle = focus ? `Who is hiring for ${focus}, and what they advertise` : 'Who is hiring in Singapore, and what they advertise'
 
   const noun = (n: number, a: CompanyAgencyFilter) =>
-    a === 'direct' ? `direct employer${n === 1 ? '' : 's'}` : a === 'agency' ? `recruitment agenc${n === 1 ? 'y' : 'ies'}` : `compan${n === 1 ? 'y' : 'ies'}`
+    a === 'direct'
+      ? `direct employer${n === 1 ? '' : 's'}`
+      : a === 'agency'
+        ? `recruitment agenc${n === 1 ? 'y' : 'ies'}`
+        : a === 'public'
+          ? `government or government-linked employer${n === 1 ? '' : 's'}`
+          : a === 'major'
+            ? `major employer${n === 1 ? '' : 's'}`
+            : `compan${n === 1 ? 'y' : 'ies'}`
 
   return (
     <div className="space-y-5">
@@ -111,7 +123,7 @@ function CompaniesExplorer() {
 
       {/* Who placed the ads */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className={`inline-flex rounded-lg bg-slate-100 p-1 dark:bg-slate-800 ${q ? 'opacity-50' : ''}`} role="group" aria-label="Who placed the ads">
+        <div className={`inline-flex max-w-full flex-wrap rounded-lg bg-slate-100 p-1 dark:bg-slate-800 ${q ? 'opacity-50' : ''}`} role="group" aria-label="Who placed the ads">
           {WHO.map((opt) => {
             const active = who === opt.value
             return (
@@ -223,7 +235,10 @@ function CompaniesExplorer() {
       </Card>
       <p className="text-xs text-slate-400 dark:text-slate-500">
         &ldquo;Recruitment agency&rdquo; is a registration fact: the company is registered as an employment agency (SSIC 78), or
-        has a recruitment-agency name confirmed by its registration. &ldquo;Posted before&rdquo;: {POSTED_BEFORE_TIP.charAt(0).toLowerCase() + POSTED_BEFORE_TIP.slice(1)}.
+        has a recruitment-agency name confirmed by its registration. &ldquo;Government&rdquo; covers ministries, departments and
+        statutory boards; &ldquo;Government-linked&rdquo; covers public universities, public healthcare and companies majority-owned by
+        the government or Temasek; &ldquo;Major employer&rdquo; means part of a Straits Times Index or Fortune Global 500 company, or a
+        banking group with a full bank licence. Hover a tag for its basis. &ldquo;Posted before&rdquo;: {POSTED_BEFORE_TIP.charAt(0).toLowerCase() + POSTED_BEFORE_TIP.slice(1)}.
         Salary figures are the median advertised monthly base for the chosen job type, SGD. Openings count live ads.
       </p>
     </div>

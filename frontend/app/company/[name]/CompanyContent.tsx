@@ -22,7 +22,7 @@ import { companiesApi, dashboardApi } from '@/lib/api'
 import type { CompanyProfile, CompanyJob, RoleFamilyRow } from '@/lib/types'
 import { monthYear, payUnit, salaryRangeText } from '@/lib/repost'
 import { familyColor, familyLabel } from '@/lib/roleFamilies'
-import { AgencyTag } from '@/app/components/AgencyTag'
+import { EMPLOYER_LABEL, EmployerTag, isEmployerType } from '@/app/components/EmployerTag'
 import { Layout } from '@/app/components/layout'
 import NavUserActions from '@/app/components/NavUserActions'
 import { Card, CardBody, PageHeader } from '@/components/design'
@@ -191,6 +191,8 @@ export default function CompanyContent({ companyName }: { companyName: string })
     : []
   const showStatsCharts = !!stats && stats.active_count >= 3
   const isAgency = !!stats?.is_agency
+  const employerType = stats?.employer_type ?? (isAgency ? 'agency' : null)
+  const employerBasis = stats?.employer_basis ?? null
   const industry = stats?.ssic_description ? titleCase(stats.ssic_description) || null : null
   const oneIn = (num: number, den: number) => (num > 0 && den > 0 ? Math.max(1, Math.round(den / num)) : null)
   const repostOneIn = stats ? oneIn(stats.reposted_count, stats.active_count) : null
@@ -219,8 +221,13 @@ export default function CompanyContent({ companyName }: { companyName: string })
               .filter(Boolean)
               .join(' · ')}
           />
-          {isAgency && <AgencyTag size="sm" />}
+          <EmployerTag type={employerType} basis={employerBasis} size="sm" />
         </div>
+        {isEmployerType(employerType) && employerType !== 'agency' && employerBasis && (
+          <p className="-mt-3 text-xs text-slate-500 dark:text-slate-400">
+            Labelled &ldquo;{EMPLOYER_LABEL[employerType]}&rdquo;: {employerBasis}.
+          </p>
+        )}
 
         {/* Stat row */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

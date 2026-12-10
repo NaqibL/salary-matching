@@ -35,3 +35,4 @@ Project prefix: `SGSAL`
 | [SGSAL-029](tickets/SGSAL-029.md) | Findings page (public what's new) + technical CHANGELOG.md | done | medium |
 | [SGSAL-030](tickets/SGSAL-030.md) | Dashboard + Companies v3 — market_stats view, job-types table, "Posted before" section, direct-employer/agency views | done | high |
 | [SGSAL-031](tickets/SGSAL-031.md) | Dashboard + Companies v4 — owner still not happy with v3; ask what is missing before redesigning | todo | high |
+| [SGSAL-032](tickets/SGSAL-032.md) | Employer types — government, government-linked and major-employer labels, usable as a search filter | in-progress | high |

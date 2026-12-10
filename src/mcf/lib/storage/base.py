@@ -670,11 +670,16 @@ class Storage(ABC):
         category: str | None = None,
         q: str | None = None,
         agency: str = "all",
+        employer_type: str | None = None,
         min_active: int = 10,
         sort: str = "openings",
         limit: int = 50,
     ) -> dict:
         """Filtered, sorted company_stats rows.
+
+        ``employer_type`` (SGSAL-032) is ``all`` | ``direct`` (not an agency) | ``agency`` |
+        ``government`` | ``gov_linked`` | ``public`` (government or gov_linked) | ``major``;
+        unknown values mean no filter. When it is None the legacy ``agency`` argument applies.
 
         Returns {"rows": [...], "total_matching": int, "summary": {"companies", "openings",
         "median_salary"}}. Each row carries every view column plus ``family_active_count``
@@ -726,6 +731,23 @@ class Storage(ABC):
     @abstractmethod
     def upsert_companies(self, rows: list[dict]) -> int:
         """Batch upsert for the crawl; returns the number of distinct companies written."""
+
+    @abstractmethod
+    def get_employer_type_keys(self) -> dict[str, tuple[str, str | None]]:
+        """lower(name) and lower(company_canonical) of every labelled company ->
+        (employer_type, employer_basis); employer_type is agency | government | gov_linked | major
+        (SGSAL-032, from company_stats). {} when the view predates migration 029."""
+
+    @abstractmethod
+    def get_jobs_ranked_by_employer_types(
+        self,
+        query_embedding: Sequence[float],
+        employer_types: Sequence[str],
+        limit: int = 200,
+    ) -> list[tuple[str, float, Any]]:
+        """Nearest OPEN postings among companies of the given employer types only:
+        [(vector-owner job_uuid, cosine distance, last_seen_at)], closest first. [] before
+        migration 029 or when the scan exceeds its time cap (callers then filter the nearest ads)."""
 
     @abstractmethod
     def get_agency_company_keys(self) -> set[str]:

@@ -1,4 +1,4 @@
-import type { Profile, Match, Job, JobDetail, DiscoverStats, MatchMode, LowballResult, SimilarJob, SalarySearchResult, CompanyProfile, TopCompany, HotJob, HotJobsResponse, SeniorityBreakdownRow, TopSkillRow, SkillsTrendRow, RoleFamilyRow, PostingHistory, MostRepostedRow, CompanyStatsParams, CompanyStatsResponse, MarketStats } from './types'
+import type { Profile, Match, Job, JobDetail, DiscoverStats, MatchMode, LowballResult, SimilarJob, SalarySearchResult, CompanyProfile, TopCompany, HotJob, HotJobsResponse, SeniorityBreakdownRow, TopSkillRow, SkillsTrendRow, RoleFamilyRow, PostingHistory, MostRepostedRow, CompanyStatsParams, CompanyStatsResponse, MarketStats, CardEmployerScope } from './types'
 import { supabase } from './supabase'
 
 export type { Profile, Match, Job, JobDetail, DiscoverStats, MatchMode, LowballResult, SimilarJob, SalarySearchResult, CompanyProfile, TopCompany, HotJob, HotJobsResponse, SeniorityBreakdownRow, TopSkillRow, SkillsTrendRow, RoleFamilyRow }
@@ -350,6 +350,7 @@ export const lowballApi = {
     companyName?: string,
     seniority?: string,
     topK = 20,
+    employerType?: CardEmployerScope | null,
   ): Promise<LowballResult> => {
     const { data } = await supabase.auth.getSession()
     const token = data.session?.access_token
@@ -366,6 +367,7 @@ export const lowballApi = {
         company_name: companyName ?? null,
         seniority: seniority ?? null,
         top_k: topK,
+        employer_type: employerType ?? null,
       }),
     })
     if (!res.ok) {

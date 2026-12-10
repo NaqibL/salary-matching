@@ -4,7 +4,7 @@ import Link from 'next/link'
 
 import { useState, useEffect } from 'react'
 import { lowballApi, companiesApi } from '@/lib/api'
-import type { LowballResult, SimilarJob } from '@/lib/types'
+import type { CardEmployerScope, LowballResult, SimilarJob } from '@/lib/types'
 import {
   EMPTY_FILTERS,
   applySimilarRoleFilters,
@@ -14,10 +14,10 @@ import {
 } from '@/lib/similarRoleFilters'
 import { Layout } from '../components/layout'
 import NavUserActions from '../components/NavUserActions'
-import SimilarRoleFilterBar from './SimilarRoleFilterBar'
+import SimilarRoleFilterBar, { EMPLOYER_SCOPE_OPTIONS } from './SimilarRoleFilterBar'
 import { RepostBadge } from './RepostBadge'
 import { PostingHistoryPanel } from './PostingHistoryPanel'
-import { AgencyTag } from '@/app/components/AgencyTag'
+import { EmployerTag } from '@/app/components/EmployerTag'
 import { monthYear } from '@/lib/repost'
 import { Card, CardBody } from '@/components/design'
 import { Input } from '@/components/ui/input'
@@ -42,7 +42,7 @@ import {
 // ---------------------------------------------------------------------------
 
 /** Bump the date when the Findings page gets a new top entry (SGSAL-029). */
-const FINDINGS_BANNER_KEY = 'findings_banner_dismissed_2026-11-08b'
+const FINDINGS_BANNER_KEY = 'findings_banner_dismissed_2026-12-11'
 
 function SalaryBar({
   offered,
@@ -220,7 +220,7 @@ function SimilarJobCard({ job }: { job: SimilarJob }) {
                   Position closed
                 </span>
               )}
-              {job.is_agency && <AgencyTag />}
+              <EmployerTag type={job.employer_type ?? (job.is_agency ? 'agency' : null)} basis={job.employer_basis} />
               <RepostBadge job={job} expanded={historyOpen} onToggle={() => setHistoryOpen(v => !v)} />
               {job.direct_employer && (
                 <span
@@ -435,6 +435,10 @@ export function LowballContent() {
   const [activeTab, setActiveTab] = useState<'all' | 'company'>('all')
   // Client-side filters for the similar-roles list; reset on every new check / tab switch
   const [filters, setFilters] = useState<SimilarRoleFilters>(EMPTY_FILTERS)
+  // SGSAL-032: restrict the cards to one kind of employer (server-side refetch; pay range unchanged)
+  const [employerScope, setEmployerScope] = useState<CardEmployerScope | null>(null)
+  const [scopeLoading, setScopeLoading] = useState(false)
+  const [scopeError, setScopeError] = useState<string | null>(null)
   const [trafficNoticeDismissed, setTrafficNoticeDismissed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
     return localStorage.getItem('traffic_notice_dismissed') === 'true'
@@ -468,10 +472,33 @@ export function LowballContent() {
       setResult(data)
       setActiveTab('all')
       setFilters(EMPTY_FILTERS)
+      setEmployerScope(null)
+      setScopeError(null)
       setState('result')
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong')
       setState('form')
+    }
+  }
+
+  // Refetch only the cards for one kind of employer. The verdict, percentile and pay range on
+  // screen stay as they are: the server computes them from the unscoped pool either way.
+  const changeEmployerScope = async (next: CardEmployerScope | null) => {
+    if (!result || scopeLoading) return
+    setScopeLoading(true)
+    setScopeError(null)
+    try {
+      const salaryValue = salary ? parseInt(salary, 10) : undefined
+      const data = await lowballApi.check(
+        title, description, salaryValue, selectedCompany || undefined, seniority || undefined, 20, next,
+      )
+      setResult({ ...result, similar_jobs: data.similar_jobs, cards_scope: data.cards_scope ?? null })
+      setEmployerScope(next)
+      setFilters(EMPTY_FILTERS)
+    } catch (err: unknown) {
+      setScopeError(err instanceof Error ? err.message : 'Could not load those roles')
+    } finally {
+      setScopeLoading(false)
     }
   }
 
@@ -481,6 +508,8 @@ export function LowballContent() {
     setError(null)
     setActiveTab('all')
     setFilters(EMPTY_FILTERS)
+    setEmployerScope(null)
+    setScopeError(null)
     setSeniority('')
   }
 
@@ -787,7 +816,7 @@ export function LowballContent() {
             )}
 
             {/* Similar jobs — single list or tabbed when company results are available */}
-            {result.similar_jobs.length === 0 && result.verdict !== 'insufficient_data' && (
+            {result.similar_jobs.length === 0 && !employerScope && result.verdict !== 'insufficient_data' && (
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 px-6 py-10 text-center">
                 <p className="text-sm font-medium text-slate-600 dark:text-slate-400">No similar roles found</p>
                 <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
@@ -795,7 +824,7 @@ export function LowballContent() {
                 </p>
               </div>
             )}
-            {result.similar_jobs.length > 0 && (() => {
+            {(result.similar_jobs.length > 0 || employerScope) && (() => {
               const hasCompanyTab = result.company_similar_jobs != null
               const displayJobs = hasCompanyTab && activeTab === 'company'
                 ? result.company_similar_jobs!
@@ -803,8 +832,12 @@ export function LowballContent() {
               const activeCount = displayJobs.filter(j => j.is_active !== false).length
               const totalCount = displayJobs.length
               const listingsTotal = displayJobs.reduce((s, j) => s + (j.repost_count ?? 1), 0)
+              const onAllTab = !(hasCompanyTab && activeTab === 'company')
+              const scopeNoun = onAllTab && employerScope
+                ? EMPLOYER_SCOPE_OPTIONS.find(o => o.value === employerScope)?.noun
+                : undefined
               const summaryText =
-                `${totalCount} closest ads · ${activeCount} open now` +
+                `${totalCount} closest ads${scopeNoun ? ` from ${scopeNoun}` : ''} · ${activeCount} open now` +
                 (listingsTotal > totalCount ? ` · ${listingsTotal} listings including reposts` : '')
               // Filters apply to the cards only — the benchmark above always uses the full set
               const filteredJobs = applySimilarRoleFilters(displayJobs, filters)
@@ -853,21 +886,48 @@ export function LowballContent() {
                       {summaryText}
                     </p>
                   )}
-                  {displayJobs.length > 0 && (
+                  {(displayJobs.length > 0 || (onAllTab && employerScope)) && (
                     <SimilarRoleFilterBar
                       filters={filters}
                       onChange={setFilters}
                       seniorityOptions={seniorityOptions(displayJobs)}
                       shownCount={filteredJobs.length}
                       totalCount={totalCount}
+                      employerScope={employerScope}
+                      onEmployerScope={onAllTab ? changeEmployerScope : undefined}
+                      employerScopeLoading={scopeLoading}
                     />
                   )}
-                  {filtersHideSome && (
-                    <p className="mb-3 px-1 text-xs text-slate-400 dark:text-slate-500">
-                      Filters only affect the cards below — the pay range above is still based on all {result.total_matched} matched roles.
+                  {scopeError && (
+                    <p role="alert" className="mb-3 px-1 text-xs text-rose-600 dark:text-rose-400">
+                      {scopeError}. The cards below are unchanged.
                     </p>
                   )}
-                  {displayJobs.length > 0 && filteredJobs.length === 0 ? (
+                  {(filtersHideSome || scopeNoun) && (
+                    <p className="mb-3 px-1 text-xs text-slate-400 dark:text-slate-500">
+                      {scopeNoun
+                        ? `Showing roles from ${scopeNoun} only. The pay range above is still based on all ${result.total_matched} matched roles.`
+                        : `Filters only affect the cards below — the pay range above is still based on all ${result.total_matched} matched roles.`}
+                    </p>
+                  )}
+                  {onAllTab && employerScope && displayJobs.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 px-6 py-8 text-center">
+                      <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
+                        No similar roles from {scopeNoun}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                        {employerScope === 'public' ? 'Careers@Gov ads are included when live. ' : ''}
+                        Try a different employer type, or a broader title.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => changeEmployerScope(null)}
+                        className="mt-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 transition-colors"
+                      >
+                        Show all employers
+                      </button>
+                    </div>
+                  ) : displayJobs.length > 0 && filteredJobs.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 px-6 py-8 text-center">
                       <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
                         No roles match these filters

@@ -94,7 +94,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for step-by-step setup.
 | `SUPABASE_SERVICE_KEY` | Yes | Resume storage uploads |
 | `ALLOWED_ORIGINS` | Yes | CORS — comma-separated frontend URLs |
 | `OPENROUTER_API_KEY` | Optional | LLM cleaning pass during embed (Gemini 2.5 Flash Lite) |
-| `CAG_ALGOLIA_API_KEY` | Optional | CAG crawl (falls back to hardcoded public key) |
+| `CAG_ALGOLIA_APP_ID`, `CAG_ALGOLIA_API_KEY` | CAG crawl only | Careers@Gov's public Algolia search key (see `.env.example`); there is no hardcoded fallback |
 | `ALLOW_ANONYMOUS_LOCAL` | Dev only | Skip Supabase auth |
 
 **Frontend (Vercel):**

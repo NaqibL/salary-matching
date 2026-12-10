@@ -11,6 +11,15 @@ import {
   type SeniorityOption,
   type SimilarRoleFilters,
 } from '@/lib/similarRoleFilters'
+import type { CardEmployerScope } from '@/lib/types'
+
+/** SGSAL-032: which employers the cards come from. Changing it refetches the cards (server-side). */
+export const EMPLOYER_SCOPE_OPTIONS: ReadonlyArray<{ value: CardEmployerScope | ''; label: string; noun: string }> = [
+  { value: '', label: 'All employers', noun: 'all employers' },
+  { value: 'direct', label: 'Direct employers', noun: 'direct employers' },
+  { value: 'public', label: 'Government & government-linked', noun: 'government and government-linked employers' },
+  { value: 'major', label: 'Major employers', noun: 'major employers' },
+]
 
 interface SimilarRoleFilterBarProps {
   filters: SimilarRoleFilters
@@ -18,6 +27,10 @@ interface SimilarRoleFilterBarProps {
   seniorityOptions: SeniorityOption[]
   shownCount: number
   totalCount: number
+  /** Omit `onEmployerScope` to hide the employer select (e.g. on the single-company tab). */
+  employerScope?: CardEmployerScope | null
+  onEmployerScope?: (next: CardEmployerScope | null) => void
+  employerScopeLoading?: boolean
 }
 
 const PILL_BASE =
@@ -34,6 +47,9 @@ export default function SimilarRoleFilterBar({
   seniorityOptions,
   shownCount,
   totalCount,
+  employerScope = null,
+  onEmployerScope,
+  employerScopeLoading = false,
 }: SimilarRoleFilterBarProps) {
   const active = hasActiveFilters(filters)
 
@@ -53,7 +69,7 @@ export default function SimilarRoleFilterBar({
     >
       {/* Row 1: toggles + experience select + count/clear */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="flex flex-nowrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <SlidersHorizontal className="mr-0.5 size-4 shrink-0 text-slate-400 dark:text-slate-500" />
           <button
             type="button"
@@ -87,6 +103,26 @@ export default function SimilarRoleFilterBar({
               </option>
             ))}
           </select>
+          {onEmployerScope && (
+            <select
+              aria-label="Employer type"
+              title="Show similar roles from one kind of employer. The pay range above does not change."
+              value={employerScope ?? ''}
+              disabled={employerScopeLoading}
+              onChange={(e) => onEmployerScope((e.target.value || null) as CardEmployerScope | null)}
+              className={cn(
+                'h-[26px] max-w-full rounded-full border py-0 pl-2.5 pr-7 text-xs font-medium disabled:opacity-60',
+                'focus:outline-none focus:ring-2 focus:ring-indigo-500',
+                employerScope ? PILL_ON : PILL_OFF,
+              )}
+            >
+              {EMPLOYER_SCOPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="ml-auto flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">

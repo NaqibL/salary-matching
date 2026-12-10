@@ -7,7 +7,7 @@ const REVALIDATE_SECONDS = 900
 
 export const revalidate = REVALIDATE_SECONDS
 
-const ALLOWED = new Set(['family', 'category', 'q', 'agency', 'min_active', 'sort', 'limit'])
+const ALLOWED = new Set(['family', 'category', 'q', 'agency', 'employer_type', 'min_active', 'sort', 'limit'])
 
 export async function GET(request: NextRequest) {
   const qs = new URLSearchParams()
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
         if (!res.ok) throw new Error(`Backend error: ${res.status}`)
         return res.json()
       },
-      [`companies-stats-v3-${key}`],
+      [`companies-stats-v4-${key}`],
       { revalidate: REVALIDATE_SECONDS },
     )()
     return NextResponse.json(data, {

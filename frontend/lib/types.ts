@@ -104,6 +104,9 @@ export interface CompanyStatsRow {
   ssic_code_2020: string | null
   ssic_description: string | null
   is_agency: boolean
+  /** SGSAL-032: one label per company and the stated basis for it (null = untagged) */
+  employer_type?: EmployerType | null
+  employer_basis?: string | null
   top_family_share: number | null
   family_active_count: number | null
   family_median_salary: number | null
@@ -138,14 +141,20 @@ export interface CompanyReposted {
   latest_salary_max: number | null
 }
 
-export type CompanyAgencyFilter = 'all' | 'direct' | 'agency'
+/** SGSAL-032 employer labels. */
+export type EmployerType = 'agency' | 'government' | 'gov_linked' | 'major'
+/** Companies page view. `public` = government or government-linked. */
+export type CompanyAgencyFilter = 'all' | 'direct' | 'public' | 'major' | 'agency'
+/** Checker card scope: which employers the similar-role cards come from. */
+export type CardEmployerScope = 'direct' | 'public' | 'major'
 export type CompanyStatsSort = 'openings' | 'distinct' | 'repost_rate' | 'median_salary'
 
 export interface CompanyStatsParams {
   family?: string
   category?: string
   q?: string
-  agency?: CompanyAgencyFilter
+  /** Sent as `employer_type` (supersedes the legacy `agency` param server-side). */
+  employer_type?: CompanyAgencyFilter
   min_active?: number
   sort?: CompanyStatsSort
   limit?: number
@@ -192,6 +201,9 @@ export interface SimilarJob {
   // SGSAL-028: label facts
   is_agency?: boolean
   direct_employer?: string | null
+  // SGSAL-032: employer label and its basis
+  employer_type?: EmployerType | null
+  employer_basis?: string | null
   // SGSAL-024 posting group facts (absent on older API responses)
   canonical_job_uuid?: string
   repost_count?: number
@@ -260,6 +272,8 @@ export interface LowballResult {
   total_listings?: number | null
   /** SGSAL-027: open postings among the 500 nearest; cards show open roles first */
   open_matched?: number | null
+  /** SGSAL-032: employer type the cards were restricted to (null/absent = all employers) */
+  cards_scope?: string | null
 }
 
 // --- Posting groups / reposts (SGSAL-024) ---

@@ -286,8 +286,11 @@ class CareersGovJobSource:
         # HRP jobs have a posting UUID; other ATS systems (Greenhouse, etc.) do not.
         # URL for HRP is known; for others we'll try to get it from Algolia data.
         job_url: str | None = None
-        if posting_uuid:
-            job_url = f"https://www.jobs.gov.sg/career/hrp/{numeric_id}/{posting_uuid}"
+        # Only HRP ids map onto a known public URL; other ATS ids (WORKABLE:org/code) also
+        # contain a "/" but have no Careers@Gov page we can derive.
+        if posting_uuid and (":" not in raw_job_id or raw_job_id.startswith("HRP:")):
+            # Careers@Gov moved to jobs.careers.gov.sg; www.jobs.gov.sg no longer resolves.
+            job_url = f"https://jobs.careers.gov.sg/jobs/hrp/{numeric_id}/{posting_uuid}"
 
         # Fetch all attributes for this object from Algolia
         encoded_id = urllib.parse.quote(object_id, safe="")
@@ -310,9 +313,12 @@ class CareersGovJobSource:
                 or None
             )
 
-        title = raw.get("job_title") or raw.get("Jobtitle") or None
+        # Current index fields are title / agency / employmentType (seen 2026-12);
+        # the older names are kept as fallbacks.
+        title = raw.get("title") or raw.get("job_title") or raw.get("Jobtitle") or None
         company_name = (
-            raw.get("agency_name")
+            raw.get("agency")
+            or raw.get("agency_name")
             or raw.get("Agncy")
             or raw.get("agencytitle")
             or None
@@ -330,6 +336,7 @@ class CareersGovJobSource:
             skills = []
 
         description_snippet = _build_description(raw)
+        employment_type = str(raw.get("employmentType") or "").strip()
 
         return NormalizedJob(
             source_id=_SOURCE_ID,
@@ -339,5 +346,6 @@ class CareersGovJobSource:
             location=location,
             job_url=job_url,
             skills=skills,
+            employment_types=[employment_type] if employment_type else [],
             description=description_snippet,
         )

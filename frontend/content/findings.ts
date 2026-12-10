@@ -29,6 +29,21 @@ export interface FindingEntry {
 
 export const FINDINGS: FindingEntry[] = [
   {
+    slug: 'employer-types',
+    date: '11 Dec 2026',
+    kind: 'new',
+    headline: 'Government, government-linked and major employers are now labelled, and you can filter by them.',
+    body: [
+      'Until now a company was either a recruitment agency or unlabelled. Three labels join it. "Government" covers ministries, departments and statutory boards. "Government-linked" covers public universities, public healthcare, and companies majority-owned by the government or Temasek. "Major employer" means the company is part of a Straits Times Index or Fortune Global 500 company, or of a banking group with a full bank licence here. Each label comes from a registration record or a published list, never from a word in the company name, and every tag shows its basis when you hover over it. A company with no label is simply not on one of those lists.',
+      'On the salary checker, a new "Employer type" choice shows similar roles from one kind of employer only. The pay range above the cards does not change when you use it. The Companies page has the same choice as a view. Careers@Gov ads, which had stopped arriving in March, are being collected again.',
+    ],
+    figures: [
+      { value: '78', label: 'companies with live ads labelled Government or Government-linked', asOf: '11 Dec 2026' },
+      { value: '170', label: 'companies with live ads labelled Major employer', asOf: '11 Dec 2026' },
+    ],
+    changelogAnchor: 'sgsal-032-employer-types',
+  },
+  {
     slug: 'dashboard-v3',
     date: '8 Nov 2026',
     kind: 'new',
@@ -163,5 +178,20 @@ export const GLOSSARY: Array<{ term: string; definition: string }> = [
     term: 'Recruitment agency',
     definition:
       'A company whose ACRA registration lists it as an employment agency (SSIC 78), or one with a recruitment-style name whose registration is not a public body. Government bodies, universities and hospitals are never tagged.',
+  },
+  {
+    term: 'Government',
+    definition:
+      'A ministry, government department, organ of state or statutory board, or an employer that advertises on Careers@Gov. Taken from registration records and the government directory, not from the name.',
+  },
+  {
+    term: 'Government-linked',
+    definition:
+      'A public institution (autonomous university, public healthcare) or a company majority-owned by the government or Temasek. A minority government shareholding does not count.',
+  },
+  {
+    term: 'Major employer',
+    definition:
+      'Part of a Straits Times Index company, a Fortune Global 500 company, or a banking group with a full bank licence in Singapore. It describes size by published lists; it says nothing about pay or working conditions.',
   },
 ]

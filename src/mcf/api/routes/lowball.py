@@ -6,6 +6,7 @@ import logging
 
 import json as _json
 from statistics import quantiles as _quantiles
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -37,6 +38,9 @@ class LowballCheckRequest(BaseModel):
     top_k: int = Field(default=20, ge=1, le=100)
     company_name: str | None = Field(default=None, max_length=200)
     seniority: str | None = Field(default=None, max_length=50)
+    # SGSAL-032: restrict the similar-role CARDS to one kind of employer. The pay range and
+    # verdict always use the unscoped pool. "public" = government or government-linked.
+    employer_type: Literal["direct", "government", "gov_linked", "public", "major"] | None = None
 
 
 class LowballResult(BaseModel):
@@ -53,6 +57,8 @@ class LowballResult(BaseModel):
     total_listings: int | None = None
     # SGSAL-027: open postings among the 500 nearest; cards show open roles first
     open_matched: int | None = None
+    # SGSAL-032: the employer_type the cards were restricted to (None = all employers)
+    cards_scope: str | None = None
 
 
 class SalarySearchRequest(BaseModel):
@@ -121,22 +127,43 @@ def _by_score(rows: list[dict], uuid_to_score: dict[str, float]) -> list[dict]:
     )
 
 
-_AGENCY_CACHE: dict[str, object] = {"keys": set(), "at": 0.0}
-_AGENCY_TTL_SECONDS = 3600
+_EMPLOYER_CACHE: dict[str, object] = {"keys": {}, "at": 0.0}
+_EMPLOYER_TTL_SECONDS = 3600
+
+# employer_type request value -> company_stats.employer_type values it covers
+_SCOPE_TYPES: dict[str, tuple[str, ...]] = {
+    "government": ("government",),
+    "gov_linked": ("gov_linked",),
+    "public": ("government", "gov_linked"),
+    "major": ("major",),
+}
 
 
-def _agency_keys(store: Storage) -> set[str]:
-    """lower(company_name) of registered employment agencies (SSIC 78), refreshed hourly."""
+def _employer_keys(store: Storage) -> dict[str, tuple[str, str | None]]:
+    """lower(company name) -> (employer_type, basis) for every labelled company (SGSAL-032),
+    refreshed hourly. Before migration 029 the map is empty, so fall back to the agency keys."""
     import time as _time
 
     now = _time.time()
-    if now - float(_AGENCY_CACHE["at"]) > _AGENCY_TTL_SECONDS:
+    if now - float(_EMPLOYER_CACHE["at"]) > _EMPLOYER_TTL_SECONDS:
         try:
-            _AGENCY_CACHE["keys"] = store.get_agency_company_keys()
+            keys = store.get_employer_type_keys()
+            if not keys:
+                keys = {k: ("agency", None) for k in store.get_agency_company_keys()}
+            _EMPLOYER_CACHE["keys"] = keys
         except Exception:  # noqa: BLE001 — never fail a check over the label
-            logger.exception("agency key refresh failed")
-        _AGENCY_CACHE["at"] = now
-    return _AGENCY_CACHE["keys"]  # type: ignore[return-value]
+            logger.exception("employer type key refresh failed")
+        _EMPLOYER_CACHE["at"] = now
+    return _EMPLOYER_CACHE["keys"]  # type: ignore[return-value]
+
+
+def _row_employer(row: dict, employer_keys: dict[str, tuple[str, str | None]]) -> tuple[str | None, str | None]:
+    """(employer_type, basis) of a job row's company: canonical name first, then the raw name."""
+    for name in (row.get("company_canonical"), row.get("company_name")):
+        hit = employer_keys.get((name or "").strip().lower())
+        if hit:
+            return hit
+    return (None, None)
 
 
 def _direct_employers(store: Storage, rows: list[dict], agency_keys: set[str]) -> dict[str, str]:
@@ -179,8 +206,10 @@ def _build_similar_jobs(
     *,
     agency_keys: set[str] | None = None,
     direct_by_canonical: dict[str, str] | None = None,
+    employer_keys: dict[str, tuple[str, str | None]] | None = None,
 ) -> list[dict]:
     agency_keys = agency_keys or set()
+    employer_keys = employer_keys or {}
     direct_by_canonical = direct_by_canonical or {}
     result = []
     for j in jobs:
@@ -204,6 +233,9 @@ def _build_similar_jobs(
                 & agency_keys
             ),
             "direct_employer": direct_by_canonical.get(score_key),
+            # SGSAL-032: agency | government | gov_linked | major | None, with its stated basis
+            "employer_type": _row_employer(j, employer_keys)[0],
+            "employer_basis": _row_employer(j, employer_keys)[1],
             "description": raw_desc or None,
             "similarity_score": round(uuid_to_score.get(score_key, 0.0), 4),
             "min_years_experience": j.get("min_years_experience"),
@@ -270,6 +302,7 @@ def lowball_cache_key(body: LowballCheckRequest) -> str:
         top_k=body.top_k,
         company_name=body.company_name,
         seniority=body.seniority,
+        employer_type=body.employer_type,
     )
 
 
@@ -327,7 +360,8 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
     # Pool cache is active-only, so bypass it here.
     ranked = store.get_all_embedded_job_ids_ranked(vector, limit=500)
 
-    agency_keys = _agency_keys(store)
+    employer_keys = _employer_keys(store)
+    agency_keys = {k for k, (t, _) in employer_keys.items() if t == "agency"}
 
     # Company-specific results: direct similarity search scoped to the company,
     # independent of the global top-500 so no Shopee-style jobs get missed.
@@ -342,6 +376,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
             company_similar_jobs = _build_similar_jobs(
                 c_jobs, c_scores, body.top_k,
                 agency_keys=agency_keys, direct_by_canonical=_direct_employers(store, c_jobs, agency_keys),
+                employer_keys=employer_keys,
             )
 
     top_slice = ranked[: body.top_k * 5]
@@ -361,13 +396,29 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
     salary_jobs = _dedup_by_job_uuid(
         [j for j in salary_jobs if j.get("salary_min") is not None and _has_valid_salary(j)]
     )
-    open_jobs = [j for j in jobs_all if j.get("is_active") or _int_or(j.get("active_count"), 0) > 0]
-    closed_jobs = [j for j in jobs_all if not (j.get("is_active") or _int_or(j.get("active_count"), 0) > 0)]
+    # SGSAL-032: an employer_type restricts the CARDS only; percentiles above/below are untouched.
+    card_pool, card_scores = jobs_all, uuid_to_score_all
+    if body.employer_type == "direct":
+        card_pool = [j for j in jobs_all if _row_employer(j, employer_keys)[0] != "agency"]
+    elif body.employer_type in _SCOPE_TYPES:
+        wanted = set(_SCOPE_TYPES[body.employer_type])
+        near = [j for j in jobs_all if _row_employer(j, employer_keys)[0] in wanted]
+        # Open roles at these employers, nearest first, beyond the 500 nearest overall.
+        scoped = store.get_jobs_ranked_by_employer_types(vector, sorted(wanted), limit=max(60, body.top_k * 3))
+        scoped_scores = {uuid: round(1.0 - dist, 4) for uuid, dist, _ in scoped}
+        extra_uuids = [u for u in scoped_scores if u not in uuid_to_score_all]
+        extra = store.get_jobs_with_salary_by_uuids(extra_uuids, representative=True) if extra_uuids else []
+        extra = [j for j in extra if _has_valid_salary(j) and _row_employer(j, employer_keys)[0] in wanted]
+        card_scores = {**scoped_scores, **uuid_to_score_all}
+        card_pool = _dedup_by_job_uuid(_by_score(near + extra, card_scores))
+    open_jobs = [j for j in card_pool if j.get("is_active") or _int_or(j.get("active_count"), 0) > 0]
+    closed_jobs = [j for j in card_pool if not (j.get("is_active") or _int_or(j.get("active_count"), 0) > 0)]
     open_matched = len(open_jobs)
     card_rows = open_jobs[: body.top_k] + closed_jobs[: max(0, body.top_k - len(open_jobs[: body.top_k]))]
     similar = _build_similar_jobs(
-        card_rows, uuid_to_score_all, body.top_k,
+        card_rows, card_scores, body.top_k,
         agency_keys=agency_keys, direct_by_canonical=_direct_employers(store, card_rows, agency_keys),
+        employer_keys=employer_keys,
     )
     total_listings = sum(_int_or(j.get("repost_count"), 1) for j in similar)
 
@@ -379,7 +430,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
             salary_coverage=len(salary_jobs), total_matched=len(jobs),
             similar_jobs=similar, company_similar_jobs=company_similar_jobs,
             total_listings=total_listings,
-            open_matched=open_matched,
+            open_matched=open_matched, cards_scope=body.employer_type,
         )
 
     salaries = sorted(s for j in salary_jobs if (s := _effective_salary(j)) is not None)
@@ -393,7 +444,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
             salary_coverage=len(salaries), total_matched=len(jobs),
             similar_jobs=similar, company_similar_jobs=company_similar_jobs,
             total_listings=total_listings,
-            open_matched=open_matched,
+            open_matched=open_matched, cards_scope=body.employer_type,
         )
 
     # Salary provided — compute verdict and percentile
@@ -415,7 +466,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
         salary_coverage=len(salaries), total_matched=len(jobs),
         similar_jobs=similar, company_similar_jobs=company_similar_jobs,
         total_listings=total_listings,
-        open_matched=open_matched,
+        open_matched=open_matched, cards_scope=body.employer_type,
     )
 
 

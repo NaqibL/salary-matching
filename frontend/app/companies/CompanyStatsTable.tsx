@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { ArrowDown, Building2 } from 'lucide-react'
 import type { CompanyStatsRow, CompanyStatsSort, RoleFamilyRow } from '@/lib/types'
 import { familyLabel } from '@/lib/roleFamilies'
-import { AgencyTag } from '@/app/components/AgencyTag'
+import { EmployerTag } from '@/app/components/EmployerTag'
 
 const fmtMoney = (v: number | null | undefined) => (v == null ? '—' : `$${v.toLocaleString()}`)
 
@@ -131,7 +131,7 @@ export function CompanyStatsTable({
                       >
                         {r.company}
                       </Link>
-                      {r.is_agency && <AgencyTag />}
+                      <EmployerTag type={r.employer_type ?? (r.is_agency ? 'agency' : null)} basis={r.employer_basis} />
                     </div>
                     {r.multi_company_count > 0 && (
                       <div className="text-xs text-slate-400 dark:text-slate-500">
@@ -188,7 +188,7 @@ export function CompanyStatsTable({
                 <span className="tabular-nums text-sm text-slate-600 dark:text-slate-300">{openingsOf(r).toLocaleString()} open</span>
               </div>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                {r.is_agency && <AgencyTag />}
+                <EmployerTag type={r.employer_type ?? (r.is_agency ? 'agency' : null)} basis={r.employer_basis} />
                 <span>{hiresMainly(r, familyRows)}</span>
                 {share != null && <span title={POSTED_BEFORE_TIP}>{share}% posted before</span>}
                 {showSalary && (r.family_salary_sample ?? 0) >= 3 && <span>median {fmtMoney(r.family_median_salary)}/mo</span>}
