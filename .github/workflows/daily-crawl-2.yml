@@ -60,19 +60,6 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           CRAWL_WEBHOOK_URL: ${{ secrets.CRAWL_WEBHOOK_URL }}
 
-      # SGSAL-032: Careers@Gov (about 2,400 ads, no categories). Needs the two CAG_ALGOLIA_*
-      # secrets (public search key, see .env.example); never fails the MCF crawl.
-      - name: Crawl Careers@Gov
-        if: ${{ github.event.inputs.segment == 'all' || github.event.inputs.segment == '' }}
-        continue-on-error: true
-        run: uv run mcf crawl-incremental --source cag --no-embed
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          CAG_ALGOLIA_APP_ID: ${{ secrets.CAG_ALGOLIA_APP_ID }}
-          CAG_ALGOLIA_API_KEY: ${{ secrets.CAG_ALGOLIA_API_KEY }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          CRAWL_WEBHOOK_URL: ${{ secrets.CRAWL_WEBHOOK_URL }}
-
       - name: Apply company canonicalization
         run: uv run python scripts/canonicalize_companies.py --skip-first-pass --skip-second-pass
         env:

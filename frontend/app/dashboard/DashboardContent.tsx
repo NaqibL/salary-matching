@@ -78,7 +78,7 @@ export function DashboardContent({ initialStats, initialJobsOverTime, trackedTot
             <div>
               <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Dashboard</h1>
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                Every MyCareersFuture and Careers@Gov ad since {TRACKED_SINCE}
+                Every MyCareersFuture ad since {TRACKED_SINCE}
                 {trackedTotal ? ` · ${trackedTotal.toLocaleString()} tracked` : ''}
                 {stats?.totals ? ` · ${stats.totals.live.toLocaleString()} live` : ''}
                 {updated ? ` · updated ${updated}` : ' · updated daily'}
@@ -164,7 +164,7 @@ export function DashboardContent({ initialStats, initialJobsOverTime, trackedTot
             </Section>
 
             <p className="text-xs text-slate-400 dark:text-slate-500 border-t border-slate-200 dark:border-slate-800 pt-4">
-              Source: every MyCareersFuture and Careers@Gov ad since {TRACKED_SINCE}, updated daily. Salary figures are the median
+              Source: every MyCareersFuture ad since {TRACKED_SINCE}, updated daily. Salary figures are the median
               (middle value) of the advertised monthly base salaries in live ads; ranges whose top is more than double the bottom are
               left out. &ldquo;Posted before&rdquo; means the exact ad text was posted earlier, under any company name.
               &ldquo;Recruitment agency&rdquo; is a registration fact: the company is registered as an employment agency (SSIC 78), or

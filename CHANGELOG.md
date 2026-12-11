@@ -14,8 +14,7 @@ design notes under `docs/superpowers/specs/`.
 by lower(canonical name); source of truth `scripts/seeds/company_labels.csv`, loader
 `scripts/load_company_labels.py` with `--dry-run`) and rebuilds `company_stats` with
 `employer_type`, `employer_basis` and `name_variants`; `market_stats` is dropped and recreated
-unchanged because it joins `company_stats`. Government = UEN entity type `GA`, or every ad from
-Careers@Gov, or a curated row. The first draft also used UEN `GB`/`GS`; a read-only run of the view
+unchanged because it joins `company_stats`. Government = UEN entity type `GA` or a curated row. The first draft also used UEN `GB`/`GS`; a read-only run of the view
 showed those tag the Law Society, the Singapore Academy of Law and four independent schools, so
 statutory boards are curated instead. Government-linked (public universities, public healthcare,
 majority government/Temasek-owned companies) and major employer (Straits Times Index list of
@@ -23,6 +22,7 @@ majority government/Temasek-owned companies) and major employer (Straits Times I
 from a name keyword. Verified read-only against production before applying: the new view matches
 the migration-027 view on every existing column for all 14,404 companies; 15 government, 63
 government-linked and 170 major-employer companies with live ads (217 / 1,070 / 1,175 ads).
+Applied 2026-12-11: 15 / 63 / 171 companies (231 / 1,073 / 1,177 ads), 961 agencies.
 API: `employer_type` on `GET /api/companies/stats` (supersedes `agency`) and on
 `POST /api/lowball/check`, where it restricts the cards only (`cards_scope`); percentiles and the
 verdict are computed from the unscoped pool as before. Scoped cards = matches among the 500 nearest
@@ -31,13 +31,11 @@ Scanning those employers' closed history as well measured 5-11 s on a cold cache
 HNSW pull of the nearest 8,000 took about 19 s, so the scan is open-roles-only. UI: `EmployerTag`
 (tooltip shows the basis), "Employer type" select on the checker, five-way control on the Companies
 page (`who=direct|public|major|agency|all`), basis line on the company profile.
-Careers@Gov: no ad had been seen since 2026-03-10 because the crawl workflows only ran
-`--source mcf`, the hardcoded Algolia key was removed in 223f476 without the env vars being set, and
-the index fields were renamed (`title`, `agency`, `employmentType`), so every record parsed with no
-title or employer. Parser and job URL (`jobs.careers.gov.sg/jobs/hrp/...`) fixed, CAG employers now
-written to `companies` with `source='cag'`, and a CAG step added to `daily-crawl-2.yml`
-(needs the `CAG_ALGOLIA_APP_ID` / `CAG_ALGOLIA_API_KEY` secrets). The keyword-partitioned listing
-returned 2,448 of 2,448 ads. Spec: `docs/superpowers/specs/2026-12-11-employer-types-design.md`.
+Careers@Gov removed (owner decision, 2026-12-11): the source adapter (`cag_source.py`), the
+`--source cag|all` CLI values, the `CAG_ALGOLIA_*` env vars and the draft "every ad from Careers@Gov"
+government rule are gone; MyCareersFuture is the only source. No ad had arrived from it since
+2026-03-10. The 1,982 historical `cag:` job rows stay in `jobs`, all inactive (20 of them from a
+test crawl on 2026-12-11 that was rolled back to inactive). Spec (written before the removal): `docs/superpowers/specs/2026-12-11-employer-types-design.md`.
 
 ---
 

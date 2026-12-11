@@ -26,7 +26,8 @@ Spec: `docs/superpowers/specs/2026-12-11-employer-types-design.md`.
 - Government-linked = majority government-owned or a public institution. Minority Temasek
   holdings (DBS) are not government-linked; they qualify as major employers. (Singtel and SIA
   turned out to be listed as majority Temasek-owned in the draft list: owner to confirm.)
-- The Careers@Gov crawl fix is in scope (no CAG ad seen since 2026-03-10).
+- ~~The Careers@Gov crawl fix is in scope.~~ Reversed the same day: owner does not want
+  Careers@Gov used at all; the source was removed from the code (see the last section).
 
 ## Steps
 
@@ -75,3 +76,16 @@ last crawl run recorded finished at 2026-12-10 00:47 UTC, so the daily crawls ha
 since. This is the same project-level restriction as the 2026-11-01 incident and is lifted from
 the Supabase dashboard, not from SQL. Nothing was applied: no table, no labels, no view rebuild,
 no Careers@Gov crawl. Resume from "Owner steps" item 2 once writes are back.
+
+## Applied 2026-12-11 (database writable again); Careers@Gov removed
+
+- Migration 029 applied, 285 labels loaded, `company_stats` and `market_stats` refreshed:
+  961 agencies, 15 government (231 ads), 63 government-linked (1,073 ads), 171 major (1,177 ads).
+  `is_agency` equals `employer_type = 'agency'` for every company; Ministry of Football, the Law
+  Society and Hwa Chong are untagged.
+- Owner decision: no Careers@Gov. Removed the source adapter, the `--source cag|all` CLI values,
+  the workflow step, the env vars and the "every ad from Careers@Gov" government rule (migration
+  029 edited in place and re-applied). Government = UEN entity type `GA` or a curated row.
+- A 20-job test crawl had run before the decision: those rows were set inactive (not deleted) and
+  the 6 registry rows it created were removed. 1,982 historical `cag:` rows remain, all inactive.
+- Left: scoped-search timing, browser check, merge and deploy (backend before frontend).

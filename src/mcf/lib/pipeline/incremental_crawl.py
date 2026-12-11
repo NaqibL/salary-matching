@@ -192,10 +192,9 @@ def run_incremental_crawl(
                     expiry_date=normalized.expiry_date,
                     description=normalized.description,
                 )
-                # SGSAL-028: posting-company registry (SSIC drives the agency label). SGSAL-032:
-                # CAG employers are written too (no UEN/SSIC, source='cag'); an existing MCF row
-                # keeps source='mcf'. Flushed once after Phase 1.
-                if normalized.company_name and normalized.source_id in ("mcf", "cag"):
+                # SGSAL-028: posting-company registry (SSIC drives the agency label).
+                # Flushed once after Phase 1.
+                if normalized.company_name and normalized.source_id == "mcf":
                     company_rows.append({
                         "name": normalized.company_name,
                         "uen": normalized.company_uen,
@@ -203,7 +202,7 @@ def run_incremental_crawl(
                         "ssic_code_2020": normalized.company_ssic_code_2020,
                         "ssic_description": normalized.company_ssic_description,
                         "employee_count": normalized.company_employee_count,
-                        "source": normalized.source_id,
+                        "source": "mcf",
                     })
 
             if company_rows:

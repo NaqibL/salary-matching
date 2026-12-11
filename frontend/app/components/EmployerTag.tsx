@@ -13,7 +13,7 @@ export const EMPLOYER_TOOLTIP: Record<EmployerType, string> = {
   agency:
     'Recruitment agency: a company registered as an employment agency (government industry code SSIC 78), or a recruitment / staffing firm by name whose registration is not a public body. Posts roles on behalf of other employers.',
   government:
-    'Government: a ministry, government department, organ of state or statutory board, or an employer that advertises on Careers@Gov.',
+    'Government: a ministry, government department, organ of state or statutory board.',
   gov_linked:
     'Government-linked: a public institution (autonomous university, public healthcare) or a company majority-owned by the government or Temasek.',
   major:

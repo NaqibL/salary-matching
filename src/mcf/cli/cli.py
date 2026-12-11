@@ -24,7 +24,6 @@ from mcf.lib.embeddings.embeddings_cache import EmbeddingsCache
 from mcf.lib.embeddings.job_text import build_job_text_from_dict, build_texts_parallel, default_llm_workers
 from mcf.lib.embeddings.resume import extract_resume_text, preprocess_resume_text
 from mcf.lib.pipeline.incremental_crawl import run_incremental_crawl
-from mcf.lib.sources.cag_source import CareersGovJobSource
 from mcf.lib.sources.mcf_source import MCFJobSource
 from mcf.lib.storage.base import Storage
 
@@ -80,14 +79,14 @@ def crawl_incremental(
         Optional[str],
         typer.Option(
             "--categories",
-            help="Comma-separated MCF category names (default: all; ignored for --source cag)",
+            help="Comma-separated MCF category names (default: all)",
         ),
     ] = None,
     source: Annotated[
         str,
         typer.Option(
             "--source",
-            help="Job source to crawl: mcf | cag | all (default: mcf)",
+            help="Job source to crawl: mcf (the only source)",
         ),
     ] = "mcf",
     no_embed: Annotated[
@@ -101,10 +100,10 @@ def crawl_incremental(
 ) -> None:
     """Incrementally crawl jobs (fetch job detail only for newly-seen UUIDs).
 
-    Use [bold]--source mcf[/bold] for MyCareersFuture, [bold]--source cag[/bold] for
-    Careers@Gov, or [bold]--source all[/bold] to crawl both sequentially.
+    MyCareersFuture is the only source; [bold]--source[/bold] is kept so existing
+    commands and workflows keep working.
     """
-    valid_sources = {"mcf", "cag", "all"}
+    valid_sources = {"mcf"}
     if source not in valid_sources:
         console.print(f"[red]Invalid --source '{source}'. Must be one of: {', '.join(sorted(valid_sources))}[/red]")
         raise typer.Exit(1)
@@ -117,7 +116,7 @@ def crawl_incremental(
     console.print(f"  Rate limit: [yellow]{rate_limit}[/yellow] req/s")
     if limit:
         console.print(f"  Limit: [yellow]{limit}[/yellow] jobs")
-    if categories and source in ("mcf", "all"):
+    if categories:
         console.print(f"  Categories (MCF): [yellow]{categories}[/yellow]")
     if no_embed:
         console.print(f"  Embeddings: [yellow]disabled[/yellow]")
@@ -188,13 +187,7 @@ def crawl_incremental(
         console.print()
 
     try:
-        if source == "mcf":
-            _run_source(MCFJobSource(rate_limit=rate_limit), "MyCareersFuture", cats_arg=cats)
-        elif source == "cag":
-            _run_source(CareersGovJobSource(rate_limit=rate_limit), "Careers@Gov")
-        else:  # "all"
-            _run_source(MCFJobSource(rate_limit=rate_limit), "MyCareersFuture", cats_arg=cats)
-            _run_source(CareersGovJobSource(rate_limit=rate_limit), "Careers@Gov")
+        _run_source(MCFJobSource(rate_limit=rate_limit), "MyCareersFuture", cats_arg=cats)
     finally:
         store.close()
 

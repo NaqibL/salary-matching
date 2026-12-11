@@ -134,5 +134,4 @@ Without these, caches expire on their TTLs (pool: 15 min, matches: 10 min, Next.
 | Resume upload fails | Wrong bucket name or missing service key | Confirm `resumes` bucket exists; check `SUPABASE_SERVICE_KEY` |
 | Stale data after crawl | Next.js fetch cache not invalidated | Add `force-dynamic` or trigger webhook; check `CRON_SECRET` + `CRAWL_WEBHOOK_URL` |
 | Railway build timeout | Heavy install during Docker build | Move download to runtime; check Dockerfile.api |
-| CAG crawl returns 0 jobs | Algolia key rotated | Update `CAG_ALGOLIA_API_KEY` in Railway |
 | Daily crawl fails in CI | Missing or wrong `DATABASE_URL` secret | Re-add secret in GitHub → Settings → Secrets |

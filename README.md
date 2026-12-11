@@ -1,6 +1,6 @@
 # Lowball — SG Salary Checker
 
-Singapore salary intelligence tool. Check if a job offer is competitive, explore what companies pay, and browse market benchmarks — all sourced from live MyCareersFuture and Careers@Gov listings.
+Singapore salary intelligence tool. Check if a job offer is competitive, explore what companies pay, and browse market benchmarks — all sourced from live MyCareersFuture listings.
 
 **Live at:** [sglowball.vercel.app](https://sglowball.vercel.app)
 
@@ -14,7 +14,7 @@ Singapore salary intelligence tool. Check if a job offer is competitive, explore
 | **Company Explorer** — browse companies, see their salary ranges, hiring patterns, and skills | Anyone |
 | **Market Dashboard** — active listings, category breakdowns, salary distributions | Anyone |
 
-Data is crawled daily from MCF and CAG, embedded with BGE, and stored in Supabase. About 20k–30k active listings at any time.
+Data is crawled daily from MCF, embedded with BGE, and stored in Supabase. About 20k–30k active listings at any time.
 
 ---
 
@@ -26,7 +26,7 @@ Data is crawled daily from MCF and CAG, embedded with BGE, and stored in Supabas
 | Frontend | Next.js 14 (App Router) |
 | Database | Supabase (Postgres) |
 | Hosting | Railway (API) + Vercel (frontend) |
-| Crawl | GitHub Actions daily cron — MCF REST + CAG Algolia |
+| Crawl | GitHub Actions daily cron — MCF REST |
 
 ---
 
@@ -56,9 +56,7 @@ cd frontend && npm run dev                                          # terminal 2
 
 ```bash
 # Crawl
-uv run mcf crawl-incremental                          # MCF only (default)
-uv run mcf crawl-incremental --source cag             # Careers@Gov only
-uv run mcf crawl-incremental --source all             # both sources
+uv run mcf crawl-incremental                          # MyCareersFuture
 uv run mcf crawl-incremental --limit 50               # test run
 
 # Embeddings
@@ -94,7 +92,6 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for step-by-step setup.
 | `SUPABASE_SERVICE_KEY` | Yes | Resume storage uploads |
 | `ALLOWED_ORIGINS` | Yes | CORS — comma-separated frontend URLs |
 | `OPENROUTER_API_KEY` | Optional | LLM cleaning pass during embed (Gemini 2.5 Flash Lite) |
-| `CAG_ALGOLIA_APP_ID`, `CAG_ALGOLIA_API_KEY` | CAG crawl only | Careers@Gov's public Algolia search key (see `.env.example`); there is no hardcoded fallback |
 | `ALLOW_ANONYMOUS_LOCAL` | Dev only | Skip Supabase auth |
 
 **Frontend (Vercel):**

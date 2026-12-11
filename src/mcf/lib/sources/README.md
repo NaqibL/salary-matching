@@ -10,14 +10,12 @@ Adapters that fetch job listings from external platforms and normalize them into
 |---|---|
 | `base.py` | `JobSource` protocol + `NormalizedJob` frozen dataclass |
 | `mcf_source.py` | MyCareersFuture REST API source |
-| `cag_source.py` | Careers@Gov via Algolia search API |
 
 ## Dependencies
 
 | Package | Use |
 |---|---|
 | `httpx` | Async HTTP client for MCF REST API |
-| `requests` | Sync HTTP for Algolia (CAG) |
 | `tenacity` | Retry logic for flaky external APIs |
 | `lxml` / `beautifulsoup4` | Cleaning HTML in job descriptions |
 
@@ -31,7 +29,7 @@ Adapters that fetch job listings from external platforms and normalize them into
 ```python
 @dataclass(frozen=True)
 class NormalizedJob:
-    source_id: str         # "mcf" or "cag"
+    source_id: str         # "mcf"
     external_id: str       # UUID from the source
     title: str | None
     company_name: str | None
@@ -54,11 +52,8 @@ class NormalizedJob:
 - `list_job_ids()`: paginates search results filtered by category
 - `get_job_detail(uuid)`: fetches full job detail
 
-## Source: CAG (Careers@Gov)
-
-- Algolia index with public read-only credentials (hardcoded in `cag_source.py` — these are extracted from the public gov website's own frontend)
-- `list_job_ids()`: Algolia search across all gov positions
-- `get_job_detail(job_id)`: additional Algolia detail query
+Careers@Gov was a second source until 2026-12-11, when it was removed. Its historical rows
+(`job_uuid` prefixed `cag:`) remain in `jobs`, all inactive.
 
 ## Common Modifications
 

@@ -12,7 +12,7 @@ Orchestrates the full incremental crawl workflow: fetch new job IDs from a sourc
 
 ## Dependencies
 
-- `mcf.lib.sources` — `JobSource` adapters (MCF, CAG)
+- `mcf.lib.sources` — `JobSource` adapters (MCF)
 - `mcf.lib.storage.base` — `Storage` interface
 - `mcf.lib.embeddings.embedder` — `Embedder` for batch embedding
 - `mcf.lib.embeddings.job_text` — text extraction from job HTML
@@ -38,7 +38,7 @@ Orchestrates the full incremental crawl workflow: fetch new job IDs from a sourc
 **Via CLI (most common):**
 ```bash
 uv run mcf crawl-incremental --source mcf
-uv run mcf crawl-incremental --source cag --limit 500
+uv run mcf crawl-incremental --source mcf --limit 500
 ```
 
 **Via FastAPI webhook (production nightly):**

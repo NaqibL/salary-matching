@@ -916,7 +916,6 @@ export function LowballContent() {
                         No similar roles from {scopeNoun}
                       </p>
                       <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-                        {employerScope === 'public' ? 'Careers@Gov ads are included when live. ' : ''}
                         Try a different employer type, or a broader title.
                       </p>
                       <button

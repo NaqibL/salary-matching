@@ -48,10 +48,11 @@ def test_market_stats_is_dropped_before_company_stats():
 
 
 def test_no_name_keyword_or_broad_uen_rule():
-    """Government comes from a GA UEN, a Careers@Gov source or a curated row: GB/GS UENs also cover
+    """Government comes from a GA UEN or a curated row, never from the job source: GB/GS UENs also cover
     the Law Society and independent schools, and names are never matched by keyword."""
     sql = _sql(MIGRATION)
     assert "GA|GB" not in sql and "GS)" not in sql
+    assert "cag" not in sql.lower()
     assert "'^[ST]\\d{2}GA'" in sql
     tail = sql[sql.index("AS agency_row") :]
     assert "~*" not in _between(tail, "AS agency_row", "WHERE a.active_count > 0")

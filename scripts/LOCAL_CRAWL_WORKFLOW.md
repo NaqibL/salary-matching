@@ -17,13 +17,10 @@ Use this when you want to crawl locally (with GPU) and write directly to Supabas
 Set `DATABASE_URL` in your `.env` (or export it), then crawl:
 
 ```bash
-# Option A: Careers@Gov only (~2k jobs, quick)
-uv run mcf crawl-incremental --source cag
-
-# Option B: MyCareersFuture — one category for testing
+# Option A: MyCareersFuture — one category for testing
 uv run mcf crawl-incremental --source mcf --categories "Information Technology" --limit 500
 
-# Option C: Full MCF
+# Option B: Full MCF
 uv run mcf crawl-incremental --source mcf --categories "Accounting / Auditing / Taxation,..."
 ```
 
@@ -42,5 +39,5 @@ If you want fast vector search, run `scripts/migrations/001_add_pgvector.sql` in
 | Step | Command / Action |
 |------|------------------|
 | 1. Clear DB | Run `scripts/clear_database.sql` in Supabase (optional) |
-| 2. Crawl | `uv run mcf crawl-incremental --source cag` (or mcf) |
+| 2. Crawl | `uv run mcf crawl-incremental --source mcf` |
 | 3. pgvector | Run `scripts/migrations/001_add_pgvector.sql` (optional) |

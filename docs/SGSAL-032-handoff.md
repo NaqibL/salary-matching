@@ -2,102 +2,43 @@
 
 Written 2026-12-11. Pick up from here.
 
-## Where things stand
+## Where things stand (updated 2026-12-11, later the same day)
 
-- **Code:** complete and committed on branch `sgsal-032-employer-types` (commit `0defb0b`). Not pushed, not merged, not deployed.
-- **Production database:** nothing applied. No `company_labels` table, no view rebuild, no labels, no Careers@Gov crawl.
-- **Blocker:** the Supabase project is read-only. The first write failed with
-  `cannot execute CREATE TABLE in a read-only transaction`; the server reports
-  `default_transaction_read_only = on`; the database is 7,439 MB; the last crawl run recorded
-  finished at 2026-12-10 00:47 UTC, so daily crawls have not written since.
-- **Verified so far:** 48 offline tests pass; frontend type-checks and compiles; the new
-  `company_stats` definition, run read-only against production, matches the live view on every
-  existing column for all 14,404 companies.
-- **Not verified:** database-backed tests for the new columns, the real timing of the checker's
-  scoped search, and anything in a browser.
+- **Database:** writable again. Migration 029 is applied, the 285 labels are loaded and
+  `company_stats` / `market_stats` are refreshed: 961 agencies, 15 government (231 ads),
+  63 government-linked (1,073 ads), 171 major (1,177 ads).
+- **Careers@Gov: removed (owner decision).** No adapter, no `--source cag`, no workflow step, no
+  env vars, no "every ad from Careers@Gov" rule. Government = UEN entity type `GA` or a curated
+  row. The 1,982 historical `cag:` rows stay in `jobs`, all inactive. Do not re-add the source.
+- **Code:** on branch `sgsal-032-employer-types`. Not pushed, not merged, not deployed.
+- **Left:** steps 6 and 7 below.
 
-Reference docs: spec `docs/superpowers/specs/2026-12-11-employer-types-design.md`, plan
-`docs/superpowers/plans/2026-12-11-employer-types.md`, ticket `tickets/SGSAL-032.md`,
-CLAUDE.md design facts 5 and 13, CHANGELOG entry "SGSAL-032 employer types".
+Reference docs: spec `docs/superpowers/specs/2026-12-11-employer-types-design.md` and plan
+`docs/superpowers/plans/2026-12-11-employer-types.md` (both written before the Careers@Gov
+removal), ticket `tickets/SGSAL-032.md`, CLAUDE.md design facts 5 and 13, CHANGELOG entry
+"SGSAL-032 employer types".
 
-## Step 0: lift read-only (you, in the Supabase dashboard)
+## Steps 0 to 2: done
 
-Check Usage / Billing: last time (2026-11-01) it looked like spend cap plus disk overage. Do not
-work around it with `SET default_transaction_read_only = off`; the steps below add data.
+Read-only lifted, migration 029 applied, labels loaded, views refreshed. To change a label, edit
+`scripts/seeds/company_labels.csv`, run `scripts/load_company_labels.py --dry-run`, then without
+the flag, then refresh `company_stats` and `market_stats` (in that order).
 
-Confirm it is lifted (must print `off`):
+## Step 3: dropped
 
-```bash
-uv run python -c "import os,psycopg2;from dotenv import load_dotenv;load_dotenv('.env');c=psycopg2.connect(os.environ['DATABASE_URL']);k=c.cursor();k.execute('show default_transaction_read_only');print(k.fetchone()[0])"
-```
+Was the Careers@Gov crawl. Not happening.
 
-Use a fresh connection each time: the pooler can leak a session's setting to the next client.
+## Steps 4 and 5: done (2026-12-11)
 
-## Step 1: apply migration 029
-
-Paste the whole of `scripts/migrations/029_employer_types.sql` into the Supabase SQL editor and run it.
-
-- It creates `company_labels`, drops `market_stats` and `company_stats`, and recreates both.
-- The dashboard and companies page read empty for 1 to 2 minutes while the views build.
-- The currently deployed backend keeps working afterwards: every old column is still there.
-- If the editor times out, run it over a direct connection with `SET statement_timeout = 0` first.
-
-## Step 2: load the labels, then refresh
-
-```bash
-uv run python scripts/load_company_labels.py --dry-run   # expect insert: 285, update: 0, delete: 0
-uv run python scripts/load_company_labels.py
-```
-
-Then in the SQL editor (order matters, `market_stats` reads `company_stats`):
-
-```sql
-REFRESH MATERIALIZED VIEW CONCURRENTLY company_stats;
-REFRESH MATERIALIZED VIEW CONCURRENTLY market_stats;
-SELECT employer_type, count(*), sum(active_count) FROM company_stats GROUP BY 1 ORDER BY 1;
-```
-
-Expected, give or take a day's drift: agency about 960 companies; government about 15 (217 ads);
-gov_linked about 63 (1,070 ads); major about 170 (1,175 ads).
-
-## Step 3: Careers@Gov
-
-1. Add to `.env` (values are the commented lines in `.env.example`): `CAG_ALGOLIA_APP_ID`, `CAG_ALGOLIA_API_KEY`.
-2. Add the same two as GitHub Actions secrets, or the new step in `daily-crawl-2.yml` does nothing (it is `continue-on-error`).
-3. Run one crawl. It writes about 2,400 jobs:
-
-```bash
-uv run mcf crawl-incremental --source cag --no-embed
-```
-
-4. The ads only become searchable once embedded: wait for the `daily-embed` workflow or trigger it.
-5. Check: `SELECT count(*) FROM jobs WHERE job_uuid LIKE 'cag:%' AND is_active;` should be about 2,400,
-   and after the next view refresh the government count should rise sharply.
-
-Known limits: Careers@Gov ads carry no salary, and only HRP-sourced ads get a job URL
-(Greenhouse and Workable ones have none).
-
-## Step 4: tests
-
-```bash
-uv run python -m pytest tests/test_company_stats.py tests/test_employer_types.py tests/test_migration_029.py tests/test_smoke.py -v
-```
-
-The three new tests in `test_company_stats.py` skip themselves until migration 029 is applied;
-after step 2 they must run, not skip.
-
-## Step 5: measure the scoped search
-
-The checker's employer filter runs an exact vector scan over open roles at the chosen employers,
-capped at 6 s (`get_jobs_ranked_by_employer_types`). Its timing on the real view is unmeasured.
-Earlier measurements on a similar query: about 0.2 to 0.5 s warm, about 1.3 ms per vector cold.
-After the Careers@Gov ads are embedded, "Government & government-linked" covers roughly 3,500
-vectors, so a cold call could take around 4 to 5 s.
-
-Run a checker query with each employer type locally, first call and second call. If a first call
-regularly hits the cap (the log line is `scoped employer-type search timed out`), the cards fall
-back to matches among the 500 nearest only; decide then whether that is acceptable or whether the
-scan needs a smaller scope.
+- 64 tests pass against the live database, none skipped (`test_company_stats`,
+  `test_employer_types`, `test_migration_027/029`, `test_company_registry`, `test_smoke`).
+  Run pytest with the env loaded: `uv run --env-file .env python -m pytest ...`.
+- Scoped search timing on a local API against production, "Data Analyst" query: first call
+  6.4 s (government & government-linked) and 6.0 s (major), repeat calls with a different
+  description 2.9 to 3.9 s; government and government-linked alone 2.9 s. The unscoped check took
+  7.5 s on the same cold server, so the filter adds little. No `scoped employer-type search timed
+  out` line was logged; every scope returned 20 open, correctly tagged cards and the pay range
+  and percentile were identical to the unscoped check.
 
 ## Step 6: browser check (local dev, then production)
 
@@ -116,8 +57,8 @@ scan needs a smaller scope.
 1. Merge `sgsal-032-employer-types` into `master` and push.
 2. Backend (Railway) must be live before the frontend (Vercel) matters: an old backend ignores
    `employer_type` and returns unfiltered results rather than failing.
-3. `frontend/content/findings.ts` quotes "78" and "170" as of 11 Dec 2026. Update the figures and
-   date to the day it actually ships, especially once Careers@Gov ads are in.
+3. `frontend/content/findings.ts` quotes "78" and "171" as of 11 Dec 2026. Update the figures and
+   date if it ships on a later day.
 4. Set `tickets/SGSAL-032.md` and `TICKETS.md` to `done`; add the as-shipped counts to the ticket.
 
 ## Open questions and weak spots
@@ -128,7 +69,7 @@ scan needs a smaller scope.
   that Temasek holds a majority; confirm. AIA and Micron were left out for lack of a citable basis.
 - **Lists go stale.** The STI changes quarterly and the Fortune list yearly; the basis text carries
   the list date. Edit the CSV and rerun the loader; it deletes rows no longer in the file.
-- **Government rule.** Automatic only for UEN entity type `GA` and Careers@Gov-only employers.
+- **Government rule.** Automatic only for UEN entity type `GA`.
   Statutory boards are curated because UEN types `GB`/`GS` also cover the Law Society, the Academy
   of Law and independent schools. A statutory board that first posts later needs a CSV row.
 - **Dashboard untouched.** `market_stats` still splits only direct vs agency (SGSAL-031 is open).
@@ -138,5 +79,5 @@ scan needs a smaller scope.
 
 ## If you hand this to Claude
 
-Say: "Read docs/SGSAL-032-handoff.md and continue from step N." Steps 1 to 3 write to production,
-so confirm them explicitly.
+Say: "Read docs/SGSAL-032-handoff.md and continue from step N." Step 7 ships to production, so
+confirm it explicitly.

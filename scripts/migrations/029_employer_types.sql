@@ -6,8 +6,8 @@
 --                   (migration 027 rule) and always equals employer_type = 'agency'.
 --   market_stats    unchanged statement from migration 028; it joins company_stats, so it has
 --                   to be dropped and recreated around the rebuild.
--- Rules: the agency rule wins; government = UEN entity type GA, or every ad from
--- Careers@Gov, or a curated row; gov_linked and major are curated only. Never a name keyword.
+-- Rules: the agency rule wins; government = UEN entity type GA or a curated row;
+-- gov_linked and major are curated only. Never a name keyword.
 --
 -- Apply to Supabase BY HAND immediately before deploying (about 1-2 min; the dashboard and the
 -- companies page read empty while the views rebuild). Old code keeps working: every previous
@@ -52,10 +52,9 @@ WITH base AS (
                 AND COALESCE(j.company_canonical, j.company_name)
                     ~* '(recruit|staffing|headhunt|employment agenc|personnel|human resource|\mhr\M|manpower)'
                 AND COALESCE(j.company_canonical, j.company_name) !~* 'ministry'))  AS agency_row,
-           -- SGSAL-032 employer types: Careers@Gov source, UEN entity type GA (government agency),
+           -- SGSAL-032 employer types: UEN entity type GA (government agency) or a
            -- curated company_labels row (UEN match first). GB and GS are NOT rules: they also
            -- cover the Law Society and independent schools, so statutory boards are curated.
-           (j.job_uuid LIKE 'cag:%')                                    AS cag_row,
            (c.uen ~ '^[ST]\d{2}GA')                                    AS gov_uen_row,
            COALESCE(lu.basis, ln.basis)                                 AS cur_basis,
            CASE COALESCE(lu.label, ln.label)
@@ -113,7 +112,6 @@ WITH base AS (
            mode() WITHIN GROUP (ORDER BY ssic_description)                              AS ssic_description,
            COALESCE(bool_or(agency_row), FALSE)                                         AS is_agency,
            COALESCE(bool_or(gov_uen_row), FALSE)                                        AS gov_uen,
-           bool_and(cag_row)                                                            AS all_cag,
            min(cur_rank)                                                                AS cur_rank,
            (array_agg(cur_basis ORDER BY cur_rank) FILTER (WHERE cur_rank IS NOT NULL))[1] AS cur_basis,
            -- exact spellings behind this key, so scoped searches can use the jobs company indexes
@@ -135,13 +133,12 @@ SELECT a.company_key, a.company, a.active_count, a.distinct_postings, a.reposted
        a.ssic_code_2020, a.ssic_description, a.is_agency,
        -- precedence: agency, government, government-linked, major employer; NULL = untagged
        CASE WHEN a.is_agency THEN 'agency'
-            WHEN a.gov_uen OR a.all_cag OR a.cur_rank = 1 THEN 'government'
+            WHEN a.gov_uen OR a.cur_rank = 1 THEN 'government'
             WHEN a.cur_rank = 2 THEN 'gov_linked'
             WHEN a.cur_rank = 3 THEN 'major' END                        AS employer_type,
        CASE WHEN a.is_agency THEN NULL
             WHEN a.cur_rank IS NOT NULL THEN a.cur_basis
-            WHEN a.gov_uen THEN 'Registered as a government agency'
-            WHEN a.all_cag THEN 'Listed on Careers@Gov' END              AS employer_basis,
+            WHEN a.gov_uen THEN 'Registered as a government agency' END              AS employer_basis,
        a.name_variants
   FROM agg a
   LEFT JOIN fam f USING (company_key)
