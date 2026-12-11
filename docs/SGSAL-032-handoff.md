@@ -2,6 +2,30 @@
 
 Written 2026-12-11. Pick up from here.
 
+## BLOCKER found 2026-12-11 09:00 UTC: branch was built on a stale master
+
+`origin/master` has 7 commits this branch lacks (PRs #1 to #3, merged 22 to 24 Nov 2026 from a
+cloud session): the companies list and profile rebuilt (SGSAL-031), checker fixes, and a commit
+also labelled SGSAL-032 that merges company name variants, separates hourly/part-time pay and
+flags firms hiring for clients. That work is what is deployed.
+
+- **It ships its own `scripts/migrations/029_company_stats_v4.sql`** (columns `hires_for_clients`,
+  `nonstandard_pay_count`, `described_ads`, `ea_licence_ads`, `client_ads`; `is_agency` also
+  covers companies whose ads carry an employment-agency licence number). This branch's
+  `029_employer_types.sql` replaced that view in production on 2026-12-11.
+- **The deployed crawl undoes it.** `upgrade_company_stats_view()` on master rebuilds the v4 view
+  at the end of a crawl when `hires_for_clients` is missing, which drops `employer_type`,
+  `employer_basis` and `name_variants`. Until then the live site reads the v4 fields as
+  empty (the deployed queries tolerate missing columns). `company_labels` is unaffected.
+- **Merging conflicts in 11 files:** `postgres_store.py`, `base.py`, `LowballContent.tsx`,
+  `companies/page.tsx`, `CompanyStatsTable.tsx`, `CompanyContent.tsx`, `api/companies/stats/route.ts`,
+  `CLAUDE.md`, `tests/test_company_stats.py`, `tests/test_migration_027.py`, `tests/test_migration_029.py`.
+- **To integrate:** one `company_stats` definition carrying both the v4 columns and the employer
+  types (the "agency rule unchanged" claim below no longer holds: v4 widened it), renumbered as
+  migration 030 with `upgrade_company_stats_view()` keyed to it; the employer filter refitted to
+  the rebuilt companies page; a new ticket number, since master's SGSAL-032 is different work.
+  The test and timing results below were measured on this branch's view, not the merged one.
+
 ## Where things stand (updated 2026-12-11, later the same day)
 
 - **Database:** writable again. Migration 029 is applied, the 285 labels are loaded and
@@ -10,7 +34,7 @@ Written 2026-12-11. Pick up from here.
 - **Careers@Gov: removed (owner decision).** No adapter, no `--source cag`, no workflow step, no
   env vars, no "every ad from Careers@Gov" rule. Government = UEN entity type `GA` or a curated
   row. The 1,982 historical `cag:` rows stay in `jobs`, all inactive. Do not re-add the source.
-- **Code:** on branch `sgsal-032-employer-types`. Not pushed, not merged, not deployed.
+- **Code:** on branch `sgsal-032-employer-types`, pushed. Not merged, not deployed (see the blocker above).
 - **Left:** steps 6 and 7 below.
 
 Reference docs: spec `docs/superpowers/specs/2026-12-11-employer-types-design.md` and plan
