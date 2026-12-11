@@ -199,3 +199,44 @@ def test_scoped_search_returns_open_roles_in_scope(store):
     rows = store.get_jobs_with_salary_by_uuids([u for u, _, _ in ranked], representative=True)
     assert rows
     assert store.get_jobs_ranked_by_employer_types([0.01] * 768, [], limit=20) == []
+
+
+# --- SGSAL-034 employer category filter (any set of the five categories) ---
+
+_CATEGORIES = ("government", "gov_linked", "major", "agency", "other")
+
+
+def _category(row) -> str:
+    if row["employer_type"] in ("government", "gov_linked", "major"):
+        return row["employer_type"]
+    if row["is_agency"] or row["hires_for_clients"]:
+        return "agency"
+    return "other"
+
+
+def test_employer_categories_split_every_company_once(store):
+    if not _has_employer_types(store):
+        pytest.skip("migration 030 not applied")
+    total = store.get_company_stats(min_active=1, limit=1)["total_matching"]
+    counts = {
+        c: store.get_company_stats(employer_types=[c], min_active=1, limit=50) for c in _CATEGORIES
+    }
+    assert sum(v["total_matching"] for v in counts.values()) == total
+    for c, out in counts.items():
+        assert all(_category(r) == c for r in out["rows"]), c
+
+
+def test_employer_categories_combine_and_supersede(store):
+    if not _has_employer_types(store):
+        pytest.skip("migration 030 not applied")
+    n = lambda **kw: store.get_company_stats(min_active=1, limit=1, **kw)["total_matching"]  # noqa: E731
+    assert n(employer_types=["government", "major"]) == n(employer_types=["government"]) + n(employer_types=["major"])
+    # government + gov_linked is the older "public" view
+    assert n(employer_types=["government", "gov_linked"]) == n(employer_type="public")
+    # a category set wins over employer_type / agency; all five, none, or only unknown names = no filter
+    assert n(employer_types=["major"], employer_type="agency", agency="agency") == n(employer_types=["major"])
+    assert n(employer_types=list(_CATEGORIES)) == n()
+    assert n(employer_types=[]) == n()
+    assert n(employer_types=["nonsense"]) == n()
+    mixed = store.get_company_stats(employer_types=["agency", "gov_linked"], min_active=1, limit=200)["rows"]
+    assert {_category(r) for r in mixed} <= {"agency", "gov_linked"}

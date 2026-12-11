@@ -298,6 +298,10 @@ def list_companies(request: Request, store: Storage = Depends(get_store)) -> lis
     return store.get_distinct_companies()
 
 
+# SGSAL-034: the five employer categories a visitor can tick (they split every company once)
+EMPLOYER_CATEGORIES = ("government", "gov_linked", "major", "agency", "other")
+
+
 @router.get("/api/companies/aliases")
 @cache_response(ttl_seconds=TTL_DASHBOARD, key_prefix="companies:aliases", key_builder=lambda **_: "all")
 def list_company_aliases(store: Storage = Depends(get_store)) -> dict[str, str]:
@@ -320,7 +324,7 @@ def get_popular_companies(
     ttl_seconds=TTL_DASHBOARD,
     key_prefix="companies:stats",
     key_builder=lambda **kw: "|".join(
-        str(kw.get(k)) for k in ("family", "category", "q", "agency", "employer_type", "min_active", "sort", "limit")
+        str(kw.get(k)) for k in ("family", "category", "q", "agency", "employer_type", "employer_types", "min_active", "sort", "limit")
     ),
 )
 def get_company_stats(
@@ -330,13 +334,16 @@ def get_company_stats(
     q: str | None = Query(default=None, max_length=80),
     agency: Literal["all", "direct", "agency"] = Query(default="all"),
     employer_type: Literal["all", "direct", "agency", "government", "gov_linked", "public", "major"] | None = Query(default=None),
+    employer_types: str | None = Query(default=None, max_length=80),
     min_active: int = Query(default=10, ge=1, le=1000),
     sort: Literal["openings", "distinct", "repost_rate", "median_salary"] = Query(default="openings"),
     limit: int = Query(default=50, ge=1, le=200),
     store: Storage = Depends(get_store),
 ) -> CompanyStatsResponse:
     """Ranked companies from the company_stats view (SGSAL-026). ``employer_type`` (SGSAL-033)
-    supersedes ``agency`` when given."""
+    supersedes ``agency`` when given. ``employer_types`` (SGSAL-034) is a comma-separated set of
+    government, gov_linked, major, agency, other and supersedes both; unknown names are ignored."""
+    categories = [c for c in (p.strip() for p in (employer_types or "").split(",")) if c in EMPLOYER_CATEGORIES]
     out = store.get_company_stats(
         family=family or None,
         category=category or None,
@@ -344,6 +351,7 @@ def get_company_stats(
         q_also=short_name_expansions(q),
         agency=agency,
         employer_type=employer_type,
+        employer_types=categories or None,
         min_active=min_active,
         sort=sort,
         limit=limit,

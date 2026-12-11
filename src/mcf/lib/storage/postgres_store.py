@@ -3129,6 +3129,15 @@ class PostgresStore(Storage):
         "major": f"{_EMPLOYER_TYPE} = 'major'",
         "public": f"{_EMPLOYER_TYPE} IN ('government', 'gov_linked')",
     }
+    # SGSAL-034: five categories that split every company exactly once, for tick-box filters.
+    # A firm that hires for clients and carries no label counts with the agencies (fact 14).
+    _EMPLOYER_CATEGORY_WHERE = {
+        "government": f"{_EMPLOYER_TYPE} = 'government'",
+        "gov_linked": f"{_EMPLOYER_TYPE} = 'gov_linked'",
+        "major": f"{_EMPLOYER_TYPE} = 'major'",
+        "agency": f"(cs.is_agency = TRUE OR ({_EMPLOYER_TYPE} IS NULL AND {_HIRES_FOR_CLIENTS}))",
+        "other": f"(cs.is_agency = FALSE AND {_EMPLOYER_TYPE} IS NULL AND NOT {_HIRES_FOR_CLIENTS})",
+    }
     _COMPANY_SORTS = {
         "openings": "COALESCE(%(family_count_expr)s, active_count) DESC",
         "distinct": "distinct_postings DESC",
@@ -3269,12 +3278,21 @@ class PostgresStore(Storage):
         q_also: Sequence[str] = (),
         agency: str = "all",
         employer_type: str | None = None,
+        employer_types: Sequence[str] | None = None,
         min_active: int = 10,
         sort: str = "openings",
         limit: int = 50,
     ) -> dict:
         # employer_type supersedes the legacy agency argument (all | direct | agency).
         employer_filter = self._EMPLOYER_TYPE_WHERE.get(employer_type if employer_type is not None else agency)
+        # SGSAL-034: a set of categories supersedes both; every category (or none known) = no filter.
+        cats = sorted({c for c in (employer_types or ()) if c in self._EMPLOYER_CATEGORY_WHERE})
+        if cats:
+            employer_filter = (
+                None
+                if len(cats) == len(self._EMPLOYER_CATEGORY_WHERE)
+                else "(" + " OR ".join(self._EMPLOYER_CATEGORY_WHERE[c] for c in cats) + ")"
+            )
         family_expr = "(role_family_counts->>%(family)s)::int" if family else "NULL::int"
         family_median_expr = "(family_medians->>%(family)s)::int" if family else "NULL::int"
         family_n_expr = "(family_salary_n->>%(family)s)::int" if family else "NULL::int"

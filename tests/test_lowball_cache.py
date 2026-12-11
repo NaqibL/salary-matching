@@ -113,3 +113,17 @@ def test_invalidate_lowball_clears_both_prefixes_only():
         from mcf.api.cache.response import cache_invalidate
 
         cache_invalidate(key=other)
+
+
+def test_employer_categories_change_key_and_normalise():
+    """SGSAL-034: the chosen categories are part of the key; order does not matter, and all
+    five (or none) is the same request as no choice."""
+    base = lowball_cache_key(_req())
+    one = lowball_cache_key(_req(employer_types=["major"]))
+    two = lowball_cache_key(_req(employer_types=["major", "government"]))
+    assert len({base, one, two}) == 3
+    assert two == lowball_cache_key(_req(employer_types=["government", "major"]))
+    assert base == lowball_cache_key(_req(employer_types=[]))
+    assert base == lowball_cache_key(
+        _req(employer_types=["government", "gov_linked", "major", "agency", "other"])
+    )

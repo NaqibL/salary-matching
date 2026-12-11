@@ -41,6 +41,11 @@ class LowballCheckRequest(BaseModel):
     # SGSAL-033: restrict the similar-role CARDS to one kind of employer. The pay range and
     # verdict always use the unscoped pool. "public" = government or government-linked.
     employer_type: Literal["direct", "government", "gov_linked", "public", "major"] | None = None
+    # SGSAL-034: any set of employer categories for the CARDS (supersedes employer_type).
+    # "other" = an employer with no label. Empty, or all five, means every employer.
+    employer_types: list[Literal["government", "gov_linked", "major", "agency", "other"]] | None = Field(
+        default=None, max_length=5
+    )
 
 
 class LowballResult(BaseModel):
@@ -57,7 +62,8 @@ class LowballResult(BaseModel):
     total_listings: int | None = None
     # SGSAL-027: open postings among the 500 nearest; cards show open roles first
     open_matched: int | None = None
-    # SGSAL-033: the employer_type the cards were restricted to (None = all employers)
+    # SGSAL-033/034: what the cards were restricted to (None = all employers): the legacy
+    # employer_type value, or the chosen categories joined by commas
     cards_scope: str | None = None
 
 
@@ -137,6 +143,17 @@ _SCOPE_TYPES: dict[str, tuple[str, ...]] = {
     "public": ("government", "gov_linked"),
     "major": ("major",),
 }
+
+
+_CARD_CATEGORIES = ("government", "gov_linked", "major", "agency", "other")
+_LABELLED = frozenset({"government", "gov_linked", "major"})
+
+
+def _card_categories(body: "LowballCheckRequest") -> list[str]:
+    """The chosen employer categories in a fixed order; [] when the set is empty or holds all
+    five (both mean every employer)."""
+    chosen = [c for c in _CARD_CATEGORIES if c in set(body.employer_types or ())]
+    return [] if len(chosen) == len(_CARD_CATEGORIES) else chosen
 
 
 def _employer_keys(store: Storage) -> dict[str, tuple[str, str | None]]:
@@ -303,6 +320,7 @@ def lowball_cache_key(body: LowballCheckRequest) -> str:
         company_name=body.company_name,
         seniority=body.seniority,
         employer_type=body.employer_type,
+        employer_types=",".join(_card_categories(body)),
     )
 
 
@@ -398,10 +416,22 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
     )
     # SGSAL-033: an employer_type restricts the CARDS only; percentiles above/below are untouched.
     card_pool, card_scores = jobs_all, uuid_to_score_all
-    if body.employer_type == "direct":
+    categories = _card_categories(body)
+    cards_scope = ",".join(categories) if categories else body.employer_type
+    wanted: set[str] = set()
+    if categories and not set(categories) <= _LABELLED:
+        # SGSAL-034: a set that includes agencies or unlabelled employers is plentiful among
+        # the 500 nearest, so it is a plain filter of those.
+        chosen = set(categories)
+        card_pool = [j for j in jobs_all if (_row_employer(j, employer_keys)[0] or "other") in chosen]
+    elif categories:
+        wanted = set(categories)
+    elif body.employer_type == "direct":
         card_pool = [j for j in jobs_all if _row_employer(j, employer_keys)[0] != "agency"]
     elif body.employer_type in _SCOPE_TYPES:
         wanted = set(_SCOPE_TYPES[body.employer_type])
+    if wanted:
+        # Labelled employers only: few of their ads sit among the 500 nearest overall.
         near = [j for j in jobs_all if _row_employer(j, employer_keys)[0] in wanted]
         # Open roles at these employers, nearest first, beyond the 500 nearest overall.
         scoped = store.get_jobs_ranked_by_employer_types(vector, sorted(wanted), limit=max(60, body.top_k * 3))
@@ -430,7 +460,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
             salary_coverage=len(salary_jobs), total_matched=len(jobs),
             similar_jobs=similar, company_similar_jobs=company_similar_jobs,
             total_listings=total_listings,
-            open_matched=open_matched, cards_scope=body.employer_type,
+            open_matched=open_matched, cards_scope=cards_scope,
         )
 
     salaries = sorted(s for j in salary_jobs if (s := _effective_salary(j)) is not None)
@@ -444,7 +474,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
             salary_coverage=len(salaries), total_matched=len(jobs),
             similar_jobs=similar, company_similar_jobs=company_similar_jobs,
             total_listings=total_listings,
-            open_matched=open_matched, cards_scope=body.employer_type,
+            open_matched=open_matched, cards_scope=cards_scope,
         )
 
     # Salary provided — compute verdict and percentile
@@ -466,7 +496,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
         salary_coverage=len(salaries), total_matched=len(jobs),
         similar_jobs=similar, company_similar_jobs=company_similar_jobs,
         total_listings=total_listings,
-        open_matched=open_matched, cards_scope=body.employer_type,
+        open_matched=open_matched, cards_scope=cards_scope,
     )
 
 

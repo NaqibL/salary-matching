@@ -696,6 +696,7 @@ class Storage(ABC):
         q_also: Sequence[str] = (),
         agency: str = "all",
         employer_type: str | None = None,
+        employer_types: Sequence[str] | None = None,
         min_active: int = 10,
         sort: str = "openings",
         limit: int = 50,
@@ -711,6 +712,11 @@ class Storage(ABC):
         (agency or a firm that hires for clients) | ``government`` | ``gov_linked`` | ``public``
         (government or gov_linked) | ``major``; unknown values mean no filter. When it is None
         the legacy ``agency`` argument applies.
+
+        ``employer_types`` (SGSAL-034) is any set of ``government`` | ``gov_linked`` | ``major`` |
+        ``agency`` (agency, or an unlabelled firm that hires for clients) | ``other`` (none of
+        those). The five split every company exactly once; a non-empty set supersedes
+        ``employer_type`` and ``agency``, and all five together mean no filter.
 
         Returns {"rows": [...], "total_matching": int, "summary": {"companies", "openings",
         "median_salary"}}. Each row carries every view column plus ``family_active_count``

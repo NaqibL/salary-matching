@@ -168,6 +168,8 @@ export interface CompanyStatsParams {
   q?: string
   /** Sent as `employer_type` (supersedes the legacy `agency` param server-side). */
   employer_type?: CompanyAgencyFilter
+  /** SGSAL-034: comma-separated employer categories; supersedes `employer_type`. */
+  employer_types?: string
   min_active?: number
   sort?: CompanyStatsSort
   limit?: number

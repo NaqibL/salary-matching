@@ -7,6 +7,23 @@ design notes under `docs/superpowers/specs/`.
 
 ---
 
+## SGSAL-034 employer category filter
+
+**2026-12-11.** The single-choice employer selects of SGSAL-033 become one filter with five
+categories that combine freely: `government`, `gov_linked`, `major`, `agency`, `other` (no
+label). They split every company exactly once (15 + 63 + 171 + 992 + 13,180 = 14,421). No
+migration. Storage: `get_company_stats(employer_types=[...])` (supersedes `employer_type` and
+`agency`; all five = no filter). API: `employer_types` on `GET /api/companies/stats`
+(comma-separated) and on `POST /api/lowball/check` (list); the older `employer_type` values still
+work. Checker: an "Employers" chip row in the similar-roles filter bar, debounced 600 ms, kept
+across searches; it restricts the cards only, percentiles and verdict are unchanged. Sets made
+only of labelled categories use the exact open-role scan (6 s cap); sets with `agency` or `other`
+filter the 500 nearest ads. Companies page: five tick-boxes replace the select and the "hide
+agencies" tick-box; default is everything except agencies; URL `?employers=`; older
+`?employer=` / `?agencies=show` links still resolve. On the companies page an unlabelled firm
+that hires for clients counts with the agencies; on checker cards it has no label and falls
+under "other".
+
 ## SGSAL-033 employer types
 
 **2026-12-11.** (Numbered SGSAL-032 while in progress; renumbered because master's company name /

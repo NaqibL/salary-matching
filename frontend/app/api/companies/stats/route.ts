@@ -9,7 +9,7 @@ const API_BASE_URL = getApiBaseUrl()
 export const dynamic = 'force-dynamic'
 
 const CDN_SECONDS = 300
-const ALLOWED = new Set(['family', 'category', 'q', 'agency', 'employer_type', 'min_active', 'sort', 'limit'])
+const ALLOWED = new Set(['family', 'category', 'q', 'agency', 'employer_type', 'employer_types', 'min_active', 'sort', 'limit'])
 
 export async function GET(request: NextRequest) {
   const qs = new URLSearchParams()

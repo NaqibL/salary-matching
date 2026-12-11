@@ -351,6 +351,8 @@ export const lowballApi = {
     seniority?: string,
     topK = 20,
     employerType?: CardEmployerScope | null,
+    /** SGSAL-034: employer categories for the cards; empty = every employer. */
+    employerTypes?: string[],
   ): Promise<LowballResult> => {
     const { data } = await supabase.auth.getSession()
     const token = data.session?.access_token
@@ -368,6 +370,7 @@ export const lowballApi = {
         seniority: seniority ?? null,
         top_k: topK,
         employer_type: employerType ?? null,
+        employer_types: employerTypes && employerTypes.length > 0 ? employerTypes : null,
       }),
     })
     if (!res.ok) {

@@ -4,8 +4,14 @@ import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import useSWR from 'swr'
 import { companiesApi } from '@/lib/api'
-import type { CompanyAgencyFilter, CompanyStatsResponse } from '@/lib/types'
-import { EMPLOYER_TOOLTIP } from '@/app/components/EmployerTag'
+import type { CompanyStatsResponse } from '@/lib/types'
+import {
+  ALL_EMPLOYER_CATEGORIES,
+  EMPLOYER_CATEGORIES,
+  normaliseCategories,
+  toggleCategory,
+  type EmployerCategory,
+} from '@/lib/employerCategories'
 import { FAMILY_LABELS, familyLabel } from '@/lib/roleFamilies'
 import { count } from '@/lib/companyFormat'
 import { Layout } from '@/app/components/layout'
@@ -15,16 +21,40 @@ import { CompanyStatsTable, MIN_ADS_FOR_PAY, type CompanyListSort } from './Comp
 const PAGE = 100
 const MAX_ROWS = 200 // API ceiling
 
-/** Employer type view (SGSAL-033). URL param `employer`; empty = every employer type. */
-const EMPLOYER_VIEWS: Array<{ value: 'public' | 'major'; label: string; noun: [string, string]; note: string }> = [
-  {
-    value: 'public',
-    label: 'Government and government-linked',
-    noun: ['government or government-linked employer', 'government or government-linked employers'],
-    note: `${EMPLOYER_TOOLTIP.government} ${EMPLOYER_TOOLTIP.gov_linked}`,
-  },
-  { value: 'major', label: 'Major employers', noun: ['major employer', 'major employers'], note: EMPLOYER_TOOLTIP.major },
-]
+/** Ticked when the page opens: every employer type except recruitment agencies. */
+const DEFAULT_CATEGORIES: EmployerCategory[] = ALL_EMPLOYER_CATEGORIES.filter((c) => c !== 'agency')
+const LABELLED: EmployerCategory[] = ['government', 'gov_linked', 'major']
+
+/** On this page a firm that hires for clients is listed with the agencies. */
+const CATEGORY_LABEL: Partial<Record<EmployerCategory, string>> = {
+  agency: 'Recruitment agencies and firms hiring for clients',
+}
+
+/**
+ * Employer types to list (SGSAL-034), from the URL. `employers` is a comma-separated list,
+ * `all` or `none`; without it the default applies. `employer=public|major` and
+ * `agencies=show` / `who=` are older forms of the same choice and still work.
+ */
+function categoriesFromParams(sp: URLSearchParams): EmployerCategory[] {
+  const raw = sp.get('employers')
+  if (raw === 'all') return ALL_EMPLOYER_CATEGORIES
+  if (raw === 'none') return []
+  if (raw) {
+    const picked = normaliseCategories(raw.split(','))
+    if (picked.length > 0) return picked
+  }
+  if (sp.get('employer') === 'public') return ['government', 'gov_linked']
+  if (sp.get('employer') === 'major') return ['major']
+  if (sp.get('agencies') === 'show' || sp.get('who') === 'all' || sp.get('who') === 'agency') return ALL_EMPLOYER_CATEGORIES
+  return DEFAULT_CATEGORIES
+}
+
+function categoriesParam(selected: EmployerCategory[]): string {
+  if (selected.length === 0) return 'none'
+  if (selected.length === ALL_EMPLOYER_CATEGORIES.length) return 'all'
+  if (selected.join(',') === DEFAULT_CATEGORIES.join(',')) return ''
+  return selected.join(',')
+}
 
 const fieldCls =
   'h-10 rounded-md border border-slate-400 bg-white px-3 text-[15px] text-slate-900 placeholder-slate-500 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900'
@@ -43,10 +73,10 @@ function CompaniesExplorer() {
   const sp = useSearchParams()
 
   const family = sp.get('family') ?? ''
-  // Recruitment agencies are hidden unless asked for. `who=` is the older form of the same switch.
-  const showAgencies = sp.get('agencies') === 'show' || sp.get('who') === 'all' || sp.get('who') === 'agency'
+  // Recruitment agencies are left out unless ticked.
+  const categoriesKey = categoriesFromParams(new URLSearchParams(sp.toString())).join(',')
+  const categories = normaliseCategories(categoriesKey.split(','))
   const sort: CompanyListSort = sp.get('sort') === 'median_salary' ? 'median_salary' : 'openings'
-  const employerView = EMPLOYER_VIEWS.find((v) => v.value === sp.get('employer')) ?? null
   const [query, setQuery] = useState(sp.get('q') ?? '')
   const q = useDebounced(query.trim(), 300)
   const [limit, setLimit] = useState(PAGE)
@@ -56,6 +86,10 @@ function CompaniesExplorer() {
     next.delete('who')
     next.delete('min_active')
     next.delete('category')
+    if (key === 'employers') {
+      next.delete('employer')
+      next.delete('agencies')
+    }
     if (value) next.set(key, value)
     else next.delete(key)
     const qs = next.toString()
@@ -65,7 +99,7 @@ function CompaniesExplorer() {
     if ((sp.get('q') ?? '') !== q) setParam('q', q)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q])
-  useEffect(() => setLimit(PAGE), [family, showAgencies, sort, q, employerView])
+  useEffect(() => setLimit(PAGE), [family, categoriesKey, sort, q])
 
   const familyOptions = Object.keys(FAMILY_LABELS)
     .filter((key) => key !== 'other')
@@ -74,23 +108,27 @@ function CompaniesExplorer() {
   const familyName = family ? familyLabel(family) : ''
 
   // A name search looks at every company, agencies included, so a searched name is always found.
-  // An employer type view lists those employers only; none of them is a recruitment agency.
-  const agency: CompanyAgencyFilter = q ? 'all' : employerView ? employerView.value : showAgencies ? 'all' : 'direct'
-  const params = { family, q, employer_type: agency, min_active: 1, sort, limit } as const
-  const { data, isLoading, error } = useSWR<CompanyStatsResponse>(
-    ['companies-stats', JSON.stringify(params)],
+  // Otherwise the ticked employer types are listed; with none ticked there is nothing to ask for.
+  const everyType = !!q || categories.length === ALL_EMPLOYER_CATEGORIES.length
+  const noneTicked = !q && categories.length === 0
+  const params = { family, q, employer_types: everyType ? undefined : categoriesKey, min_active: 1, sort, limit } as const
+  const { data: loaded, isLoading, error } = useSWR<CompanyStatsResponse>(
+    noneTicked ? null : ['companies-stats', JSON.stringify(params)],
     () => companiesApi.getStats(params),
     { revalidateOnFocus: false, keepPreviousData: true },
   )
 
+  const data = noneTicked ? undefined : loaded // keepPreviousData would otherwise keep the old list up
   const rows = data?.rows ?? []
   const total = data?.total_matching ?? 0
+  const onlyLabelled = !q && categories.length > 0 && categories.every((c) => LABELLED.includes(c))
+  const onlyOne = !q && categories.length === 1 && categories[0] !== 'agency' ? EMPLOYER_CATEGORIES.find((c) => c.value === categories[0]) : undefined
   const who =
-    employerView && !q
-      ? employerView.noun[total === 1 ? 0 : 1]
-      : agency === 'direct'
-        ? total === 1 ? 'employer' : 'employers'
-        : total === 1 ? 'company' : 'companies'
+    onlyOne && total !== 1
+      ? onlyOne.noun
+      : everyType || categories.includes('agency')
+        ? total === 1 ? 'company' : 'companies'
+        : total === 1 ? 'employer' : 'employers'
   const openRoles = data?.summary.openings ?? 0
 
   return (
@@ -117,40 +155,40 @@ function CompaniesExplorer() {
             </option>
           ))}
         </select>
-        <select
-          aria-label="Employer type"
-          className={`${fieldCls} w-full sm:w-72 disabled:text-slate-400`}
-          value={q ? '' : employerView?.value ?? ''}
-          disabled={!!q}
-          onChange={(e) => setParam('employer', e.target.value)}
-        >
-          <option value="">All employer types</option>
-          {EMPLOYER_VIEWS.map((v) => (
-            <option key={v.value} value={v.value}>
-              {v.label}
-            </option>
-          ))}
-        </select>
-        <label className={`flex min-h-10 items-center gap-2 text-[15px] ${q || employerView ? 'text-slate-400' : 'text-slate-900'}`}>
-          <input
-            type="checkbox"
-            className="h-5 w-5 rounded border-slate-500 text-slate-900 focus:ring-slate-900"
-            checked={!showAgencies && !q}
-            disabled={!!q || !!employerView}
-            onChange={(e) => setParam('agencies', e.target.checked ? '' : 'show')}
-          />
-          Hide recruitment agencies and firms hiring for clients
-        </label>
       </div>
 
+      <fieldset className="mt-4" disabled={!!q}>
+        <legend className={`text-[15px] font-medium ${q ? 'text-slate-400' : 'text-slate-900'}`}>
+          Employer types{q ? ' (a name search looks at every type)' : ''}
+        </legend>
+        <div className="mt-2 flex flex-col gap-x-6 gap-y-2 sm:flex-row sm:flex-wrap sm:items-center">
+          {EMPLOYER_CATEGORIES.map((c) => (
+            <label
+              key={c.value}
+              title={c.tooltip}
+              className={`flex min-h-8 items-center gap-2 text-[15px] ${q ? 'text-slate-400' : 'text-slate-900'}`}
+            >
+              <input
+                type="checkbox"
+                className="h-5 w-5 rounded border-slate-500 text-slate-900 focus:ring-slate-900"
+                checked={!!q || categories.includes(c.value)}
+                onChange={() => setParam('employers', categoriesParam(toggleCategory(categories, c.value)))}
+              />
+              {CATEGORY_LABEL[c.value] ?? c.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       <div className="mt-6" aria-live="polite">
+        {noneTicked && <p className="py-8 text-slate-900">Tick at least one employer type to list companies.</p>}
         {isLoading && !data && <p className="py-8 text-slate-600">Loading companies…</p>}
         {error && !data && <p className="py-8 text-slate-900">The company list could not be loaded. Please try again in a minute.</p>}
 
         {data && rows.length === 0 && (
           <p className="py-8 text-slate-900">
-            {employerView && !q ? (
-              <>No {employerView.noun[1]} have open roles{familyName ? ` for ${familyName}` : ''} right now.</>
+            {!q && !everyType ? (
+              <>No employers of the ticked types have open roles{familyName ? ` for ${familyName}` : ''} right now.</>
             ) : q ? (
               <>
                 No company with open roles matches “{q}”{familyName ? ` in ${familyName}` : ''}. Try a shorter part of the name.
@@ -195,7 +233,14 @@ function CompaniesExplorer() {
               part-time and internship pay is left out.
               {sort === 'median_salary' && ' Companies are ranked by pay only when 10 or more of their ads state a salary; the rest follow.'}
             </p>
-            {employerView && !q && <p className="mt-3 max-w-2xl text-sm text-slate-600">{employerView.note} Hover a label to see where it comes from.</p>}
+            {onlyLabelled && (
+              <p className="mt-3 max-w-2xl text-sm text-slate-600">
+                {EMPLOYER_CATEGORIES.filter((c) => categories.includes(c.value))
+                  .map((c) => `${c.label}: ${c.tooltip.charAt(0).toLowerCase()}${c.tooltip.slice(1)}`)
+                  .join(' ')}{' '}
+                Hover a label to see where it comes from.
+              </p>
+            )}
           </>
         )}
       </div>

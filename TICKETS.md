@@ -36,3 +36,4 @@ Project prefix: `SGSAL`
 | [SGSAL-030](tickets/SGSAL-030.md) | Dashboard + Companies v3 — market_stats view, job-types table, "Posted before" section, direct-employer/agency views | done | high |
 | [SGSAL-031](tickets/SGSAL-031.md) | Dashboard + Companies v4 — owner still not happy with v3; ask what is missing before redesigning | todo | high |
 | [SGSAL-033](tickets/SGSAL-033.md) | Employer types — government, government-linked and major-employer labels, usable as a search filter | done | high |
+| [SGSAL-034](tickets/SGSAL-034.md) | Employer category filter — tick any mix of employer types on the checker and the companies page | in-progress | high |

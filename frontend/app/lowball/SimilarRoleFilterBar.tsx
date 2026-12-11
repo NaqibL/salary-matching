@@ -11,15 +11,7 @@ import {
   type SeniorityOption,
   type SimilarRoleFilters,
 } from '@/lib/similarRoleFilters'
-import type { CardEmployerScope } from '@/lib/types'
-
-/** SGSAL-033: which employers the cards come from. Changing it refetches the cards (server-side). */
-export const EMPLOYER_SCOPE_OPTIONS: ReadonlyArray<{ value: CardEmployerScope | ''; label: string; noun: string }> = [
-  { value: '', label: 'All employers', noun: 'all employers' },
-  { value: 'direct', label: 'Direct employers', noun: 'direct employers' },
-  { value: 'public', label: 'Government & government-linked', noun: 'government and government-linked employers' },
-  { value: 'major', label: 'Major employers', noun: 'major employers' },
-]
+import { EMPLOYER_CATEGORIES, toggleCategory, type EmployerCategory } from '@/lib/employerCategories'
 
 interface SimilarRoleFilterBarProps {
   filters: SimilarRoleFilters
@@ -27,10 +19,14 @@ interface SimilarRoleFilterBarProps {
   seniorityOptions: SeniorityOption[]
   shownCount: number
   totalCount: number
-  /** Omit `onEmployerScope` to hide the employer select (e.g. on the single-company tab). */
-  employerScope?: CardEmployerScope | null
-  onEmployerScope?: (next: CardEmployerScope | null) => void
-  employerScopeLoading?: boolean
+  /**
+   * SGSAL-034: employer categories the cards come from; none selected = every employer.
+   * Changing them refetches the cards (server-side). Omit `onEmployerCategories` to hide the
+   * row (e.g. on the single-company tab).
+   */
+  employerCategories?: EmployerCategory[]
+  onEmployerCategories?: (next: EmployerCategory[]) => void
+  employerCategoriesLoading?: boolean
 }
 
 const PILL_BASE =
@@ -47,9 +43,9 @@ export default function SimilarRoleFilterBar({
   seniorityOptions,
   shownCount,
   totalCount,
-  employerScope = null,
-  onEmployerScope,
-  employerScopeLoading = false,
+  employerCategories = [],
+  onEmployerCategories,
+  employerCategoriesLoading = false,
 }: SimilarRoleFilterBarProps) {
   const active = hasActiveFilters(filters)
 
@@ -103,26 +99,6 @@ export default function SimilarRoleFilterBar({
               </option>
             ))}
           </select>
-          {onEmployerScope && (
-            <select
-              aria-label="Employer type"
-              title="Show similar roles from one kind of employer. The pay range above does not change."
-              value={employerScope ?? ''}
-              disabled={employerScopeLoading}
-              onChange={(e) => onEmployerScope((e.target.value || null) as CardEmployerScope | null)}
-              className={cn(
-                'h-[26px] max-w-full rounded-full border py-0 pl-2.5 pr-7 text-xs font-medium disabled:opacity-60',
-                'focus:outline-none focus:ring-2 focus:ring-indigo-500',
-                employerScope ? PILL_ON : PILL_OFF,
-              )}
-            >
-              {EMPLOYER_SCOPE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          )}
         </div>
 
         <div className="ml-auto flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
@@ -142,7 +118,48 @@ export default function SimilarRoleFilterBar({
         </div>
       </div>
 
-      {/* Row 2: seniority chips (only values present in the current results) */}
+      {/* Employer categories: any combination; none selected = every employer */}
+      {onEmployerCategories && (
+        <div
+          role="group"
+          aria-label="Employer type"
+          className="mt-2.5 flex flex-wrap items-center gap-1.5"
+          title="Show similar roles from the kinds of employer you pick. The pay range above does not change."
+        >
+          <span className="mr-0.5 text-xs text-slate-400 dark:text-slate-500">Employers</span>
+          {EMPLOYER_CATEGORIES.map((opt) => {
+            const selected = employerCategories.includes(opt.value)
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={selected}
+                title={opt.tooltip}
+                onClick={() => onEmployerCategories(toggleCategory(employerCategories, opt.value))}
+                className={cn(PILL_BASE, selected ? PILL_ON : PILL_OFF)}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+          {employerCategories.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onEmployerCategories([])}
+              className="ml-1 text-xs font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 transition-colors"
+            >
+              All employers
+            </button>
+          )}
+          {employerCategoriesLoading && (
+            <span role="status" className="ml-1 text-xs text-slate-400 dark:text-slate-500">
+              Updating…
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Seniority chips (only values present in the current results) */}
       {seniorityOptions.length > 0 && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           <span className="mr-0.5 text-xs text-slate-400 dark:text-slate-500">Seniority</span>

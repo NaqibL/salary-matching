@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { lowballApi, companiesApi } from '@/lib/api'
-import type { CardEmployerScope, LowballResult, SimilarJob } from '@/lib/types'
+import type { LowballResult, SimilarJob } from '@/lib/types'
+import { describeCategories, type EmployerCategory } from '@/lib/employerCategories'
 import {
   EMPTY_FILTERS,
   applySimilarRoleFilters,
@@ -14,7 +15,7 @@ import {
 } from '@/lib/similarRoleFilters'
 import { Layout } from '../components/layout'
 import NavUserActions from '../components/NavUserActions'
-import SimilarRoleFilterBar, { EMPLOYER_SCOPE_OPTIONS } from './SimilarRoleFilterBar'
+import SimilarRoleFilterBar from './SimilarRoleFilterBar'
 import { RepostBadge } from './RepostBadge'
 import { PostingHistoryPanel } from './PostingHistoryPanel'
 import { EmployerTag } from '@/app/components/EmployerTag'
@@ -433,8 +434,14 @@ export function LowballContent() {
   const [activeTab, setActiveTab] = useState<'all' | 'company'>('all')
   // Client-side filters for the similar-roles list; reset on every new check / tab switch
   const [filters, setFilters] = useState<SimilarRoleFilters>(EMPTY_FILTERS)
-  // SGSAL-033: restrict the cards to one kind of employer (server-side refetch; pay range unchanged)
-  const [employerScope, setEmployerScope] = useState<CardEmployerScope | null>(null)
+  // SGSAL-034: employer categories the cards come from (server-side refetch; pay range
+  // unchanged). `employerCats` is what is ticked; `appliedCats` is what the cards on screen
+  // reflect. The choice carries over to the next search. None ticked = every employer.
+  const [employerCats, setEmployerCats] = useState<EmployerCategory[]>([])
+  const [appliedCats, setAppliedCats] = useState<EmployerCategory[]>([])
+  const scopeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const scopeSeq = useRef(0)
+  useEffect(() => () => { if (scopeTimer.current) clearTimeout(scopeTimer.current) }, [])
   const [scopeLoading, setScopeLoading] = useState(false)
   const [scopeError, setScopeError] = useState<string | null>(null)
   // Hidden on the server render and the first client render (they must match); shown after
@@ -466,11 +473,18 @@ export function LowballContent() {
     setState('loading')
     try {
       const salaryValue = salary ? parseInt(salary, 10) : undefined
-      const data = await lowballApi.check(title, description, salaryValue, selectedCompany || undefined, seniority || undefined)
+      if (scopeTimer.current) clearTimeout(scopeTimer.current)
+      const seq = ++scopeSeq.current // a card refetch still in flight must not land on the new result
+      const cats = employerCats
+      const data = await lowballApi.check(
+        title, description, salaryValue, selectedCompany || undefined, seniority || undefined, 20, null, cats,
+      )
+      if (seq !== scopeSeq.current) return
       setResult(data)
       setActiveTab('all')
       setFilters(EMPTY_FILTERS)
-      setEmployerScope(null)
+      setAppliedCats(cats)
+      setScopeLoading(false)
       setScopeError(null)
       setState('result')
     } catch (err: unknown) {
@@ -479,25 +493,37 @@ export function LowballContent() {
     }
   }
 
-  // Refetch only the cards for one kind of employer. The verdict, percentile and pay range on
-  // screen stay as they are: the server computes them from the unscoped pool either way.
-  const changeEmployerScope = async (next: CardEmployerScope | null) => {
-    if (!result || scopeLoading) return
+  // Refetch only the cards for the ticked employer categories. The verdict, percentile and pay
+  // range on screen stay as they are: the server computes them from the unscoped pool either way.
+  const loadCards = async (cats: EmployerCategory[], previous: EmployerCategory[]) => {
+    const seq = ++scopeSeq.current
     setScopeLoading(true)
-    setScopeError(null)
     try {
       const salaryValue = salary ? parseInt(salary, 10) : undefined
       const data = await lowballApi.check(
-        title, description, salaryValue, selectedCompany || undefined, seniority || undefined, 20, next,
+        title, description, salaryValue, selectedCompany || undefined, seniority || undefined, 20, null, cats,
       )
-      setResult({ ...result, similar_jobs: data.similar_jobs, cards_scope: data.cards_scope ?? null })
-      setEmployerScope(next)
+      if (seq !== scopeSeq.current) return // a newer choice (or a new search) superseded this one
+      setResult(prev => (prev ? { ...prev, similar_jobs: data.similar_jobs, cards_scope: data.cards_scope ?? null } : prev))
+      setAppliedCats(cats)
       setFilters(EMPTY_FILTERS)
     } catch (err: unknown) {
+      if (seq !== scopeSeq.current) return
       setScopeError(err instanceof Error ? err.message : 'Could not load those roles')
+      setEmployerCats(previous)
     } finally {
-      setScopeLoading(false)
+      if (seq === scopeSeq.current) setScopeLoading(false)
     }
+  }
+
+  // Several ticks in a row become one request (the check endpoint allows 10 a minute).
+  const changeEmployerCats = (next: EmployerCategory[]) => {
+    if (!result) return
+    setEmployerCats(next)
+    setScopeError(null)
+    if (scopeTimer.current) clearTimeout(scopeTimer.current)
+    const previous = appliedCats
+    scopeTimer.current = setTimeout(() => { void loadCards(next, previous) }, 600)
   }
 
   const reset = () => {
@@ -506,7 +532,10 @@ export function LowballContent() {
     setError(null)
     setActiveTab('all')
     setFilters(EMPTY_FILTERS)
-    setEmployerScope(null)
+    if (scopeTimer.current) clearTimeout(scopeTimer.current)
+    scopeSeq.current += 1
+    setScopeLoading(false)
+    setEmployerCats(appliedCats)
     setScopeError(null)
     setSeniority('')
   }
@@ -782,7 +811,7 @@ export function LowballContent() {
             </div>
 
             {/* Similar jobs — single list or tabbed when company results are available */}
-            {result.similar_jobs.length === 0 && !employerScope && result.verdict !== 'insufficient_data' && (
+            {result.similar_jobs.length === 0 && appliedCats.length === 0 && result.verdict !== 'insufficient_data' && (
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 px-6 py-10 text-center">
                 <p className="text-sm font-medium text-slate-600 dark:text-slate-400">No similar roles found</p>
                 <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
@@ -790,7 +819,7 @@ export function LowballContent() {
                 </p>
               </div>
             )}
-            {(result.similar_jobs.length > 0 || employerScope) && (() => {
+            {(result.similar_jobs.length > 0 || appliedCats.length > 0) && (() => {
               const hasCompanyTab = result.company_similar_jobs != null
               const displayJobs = hasCompanyTab && activeTab === 'company'
                 ? result.company_similar_jobs!
@@ -799,8 +828,8 @@ export function LowballContent() {
               const totalCount = displayJobs.length
               const listingsTotal = displayJobs.reduce((s, j) => s + (j.repost_count ?? 1), 0)
               const onAllTab = !(hasCompanyTab && activeTab === 'company')
-              const scopeNoun = onAllTab && employerScope
-                ? EMPLOYER_SCOPE_OPTIONS.find(o => o.value === employerScope)?.noun
+              const scopeNoun = onAllTab && appliedCats.length > 0
+                ? describeCategories(appliedCats)
                 : undefined
               const summaryText =
                 `${totalCount} closest ads${scopeNoun ? ` from ${scopeNoun}` : ''} · ${activeCount} open now` +
@@ -852,16 +881,16 @@ export function LowballContent() {
                       {summaryText}
                     </p>
                   )}
-                  {(displayJobs.length > 0 || (onAllTab && employerScope)) && (
+                  {(displayJobs.length > 0 || (onAllTab && appliedCats.length > 0)) && (
                     <SimilarRoleFilterBar
                       filters={filters}
                       onChange={setFilters}
                       seniorityOptions={seniorityOptions(displayJobs)}
                       shownCount={filteredJobs.length}
                       totalCount={totalCount}
-                      employerScope={employerScope}
-                      onEmployerScope={onAllTab ? changeEmployerScope : undefined}
-                      employerScopeLoading={scopeLoading}
+                      employerCategories={employerCats}
+                      onEmployerCategories={onAllTab ? changeEmployerCats : undefined}
+                      employerCategoriesLoading={scopeLoading}
                     />
                   )}
                   {scopeError && (
@@ -876,7 +905,7 @@ export function LowballContent() {
                         : `Filters only affect the cards below — the pay range above is still based on all ${result.total_matched} matched roles.`}
                     </p>
                   )}
-                  {onAllTab && employerScope && displayJobs.length === 0 ? (
+                  {onAllTab && appliedCats.length > 0 && displayJobs.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 px-6 py-8 text-center">
                       <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
                         No similar roles from {scopeNoun}
@@ -886,7 +915,7 @@ export function LowballContent() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => changeEmployerScope(null)}
+                        onClick={() => changeEmployerCats([])}
                         className="mt-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 transition-colors"
                       >
                         Show all employers
