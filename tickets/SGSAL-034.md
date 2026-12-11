@@ -2,7 +2,7 @@
 id: SGSAL-034
 project: salary-matching
 title: Employer category filter — tick any mix of employer types on the checker and the companies page
-status: in-progress
+status: done
 priority: high
 type: feature
 labels: [frontend, api, product]
@@ -64,3 +64,13 @@ On the companies page an unlabelled firm that hires for clients is listed with t
 - Tests: `tests/test_company_stats.py` (categories split every company once; combine; supersede)
   and `tests/test_lowball_cache.py` (cache key).
 - Not done: a click-through in a browser (the browser extension was not connected).
+
+## Shipped 2026-12-11
+
+`master` at `2a8cc6f`, Railway deployment `3a3fd505` (success). Live API: government 15,
+gov_linked 63, major 171, agency 992, other 13,180; default set 13,429. Live checker ("Data
+Analyst", $5,000): unfiltered, `government+major`, `other`, `agency` and the default set each
+returned 20 in-category cards with median $5,000 and percentile 54.5. One `other` call right
+after the deploy got no response within 180 s on the client while the server logged 200; two
+repeats took 0.8 s and 2.1 s. Not reproduced, cause unknown. Vercel pages and the stats proxy
+return 200 with the new parameter. Still no browser click-through.
