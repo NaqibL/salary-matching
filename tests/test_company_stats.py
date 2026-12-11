@@ -147,9 +147,12 @@ def _has_employer_types(store) -> bool:
 def test_employer_type_filter_and_invariants(store):
     if not _has_employer_types(store):
         pytest.skip("migration 030 not applied")
-    for et in ("agency", "government", "gov_linked", "major"):
+    for et in ("government", "gov_linked", "major"):
         rows = store.get_company_stats(employer_type=et, min_active=1, limit=50)["rows"]
         assert all(r["employer_type"] == et for r in rows), et
+    # "agency" keeps the SGSAL-032 meaning: agencies plus firms that hire for clients
+    agencies = store.get_company_stats(employer_type="agency", min_active=1, limit=200)["rows"]
+    assert all(r["employer_type"] == "agency" or r["hires_for_clients"] for r in agencies)
     public = store.get_company_stats(employer_type="public", min_active=1, limit=200)["rows"]
     assert all(r["employer_type"] in ("government", "gov_linked") for r in public)
     direct = store.get_company_stats(employer_type="direct", min_active=1, limit=50)["rows"]

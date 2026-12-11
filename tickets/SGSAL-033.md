@@ -108,3 +108,7 @@ for clients", which master's commits and code call SGSAL-032 and ship as migrati
   Labels show where the "Recruitment agency" note does, with the basis on hover; the company
   profile shows the label and its basis line.
 - `direct` / `agency` filters keep master's meaning (firms hiring for clients count with agencies).
+
+Migration 030 applied to production 2026-12-11 09:15 UTC: 981 agencies, 11 firms hiring for
+clients, 15 government, 63 government-linked, 171 major. 226 tests pass on the merged code.
+Left: browser check, merge to master, deploy.

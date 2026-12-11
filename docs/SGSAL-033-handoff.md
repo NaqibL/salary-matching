@@ -15,27 +15,24 @@ pages rebuilt, checker fixes, company name merging / pay kinds / "hires for clie
   15 government (231 ads), 63 government-linked (1,073 ads), 171 major (1,177 ads); `is_agency`
   equals `employer_type = 'agency'` everywhere; Ministry of Football, the Law Society and Hwa
   Chong untagged.
-- **Production database right now:** `company_labels` holds the 285 rows. `company_stats` is this
-  branch's first-draft view (employer types but no 029 columns), so the deployed site reads the
-  029 fields as empty until the view is rebuilt. Either the next deployed crawl rebuilds it as
-  029 (dropping the employer columns), or migration 030 is applied first, after which the
-  deployed crawl leaves it alone (it only checks for `hires_for_clients`).
+- **Production database:** migration 030 applied 2026-12-11 09:15 UTC (99 s). `company_stats`
+  carries the 029 columns and the employer types; `company_labels` holds the 285 rows. The
+  deployed crawl leaves this view alone (it only checks for `hires_for_clients`).
 - **Careers@Gov:** removed, owner decision. Do not re-add. 1,982 historical `cag:` rows stay inactive.
 - **Frontend:** master's companies page kept; an "Employer type" select (`?employer=public|major`)
   sits beside the hide-agencies tick-box; labels show where the agency note does (basis on hover);
   the company profile shows the label and its basis. The checker's "Employer type" select is as built.
-- **Verified:** offline tests pass (59), frontend type-checks, API and CLI import.
-- **Not yet verified on the merged code:** database-backed tests (they call
-  `upgrade_company_stats_view()`, which applies migration 030), checker timing, any browser check.
+- **Verified on the merged code against production:** all 226 tests pass, none skipped;
+  frontend type-checks. Checker, "Data Analyst" query on a local API: unscoped 4.0 s; government
+  & government-linked 2.9 s, government 3.0 s, government-linked 3.5 s, major 5.7 s, direct 1.9 s;
+  20 open, correctly tagged cards each time, pay range and percentile identical to the unscoped
+  check, no timeout logged. Companies API: all 14,421, direct 13,429, agency (incl. firms hiring
+  for clients) 992, government & linked 78, major 171; the NUS profile returns its label and basis.
+- **Not verified:** anything in a browser.
 
 ## Next steps
 
-1. Apply `scripts/migrations/030_employer_types.sql` (or let the tests / next crawl on this code do
-   it), then `REFRESH` is not needed: the migration builds both views with data.
-2. `uv run --env-file .env python -m pytest tests/ -q` (none of the employer tests may skip).
-3. Time the checker per employer type on a local API; earlier, on the first-draft view: first
-   call about 6 s, repeat calls about 3 s, no timeouts.
-4. Browser check and ship: below.
+Browser check and ship: below.
 
 ## Step 6: browser check (local dev, then production)
 
