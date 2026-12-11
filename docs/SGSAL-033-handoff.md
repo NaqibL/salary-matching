@@ -2,6 +2,12 @@
 
 Written 2026-12-11. Pick up from here.
 
+## Shipped 2026-12-11
+
+Merged to `master` (`5d1121a`), pushed, Railway deployment `5cb351b4` live, live API and findings
+page checked. Left: a browser click-through (step 6) and the curated-list confirmations under
+"Open questions". Everything below is the record of how it got here.
+
 ## State on 2026-12-11 after merging origin/master (renumbered SGSAL-033)
 
 The branch had been cut from a master 7 commits behind `origin/master`. Those commits (companies

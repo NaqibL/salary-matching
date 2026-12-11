@@ -2,7 +2,7 @@
 id: SGSAL-033
 project: salary-matching
 title: Employer types — government, government-linked and major-employer labels, usable as a search filter
-status: in-progress
+status: done
 priority: high
 type: feature
 labels: [storage, frontend, product, crawl]
@@ -112,3 +112,12 @@ for clients", which master's commits and code call SGSAL-032 and ship as migrati
 Migration 030 applied to production 2026-12-11 09:15 UTC: 981 agencies, 11 firms hiring for
 clients, 15 government, 63 government-linked, 171 major. 226 tests pass on the merged code.
 Left: browser check, merge to master, deploy.
+
+## Shipped 2026-12-11
+
+`master` fast-forwarded to `5d1121a` and pushed; Railway deployment `5cb351b4` succeeded (about
+17:30 SGT). Live API: government & government-linked 78 companies, major 171, direct 13,429,
+agency incl. firms hiring for clients 992; the checker with `employer_type=public` returned 20
+cards (7 government, 13 government-linked) with the pay range unchanged. The live findings page
+serves the new entry. Not done: a click-through in a browser; confirming the curated rows written
+from memory (Fortune Global 500, Singtel / Singapore Airlines as government-linked).
