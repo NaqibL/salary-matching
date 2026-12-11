@@ -38,7 +38,7 @@ class LowballCheckRequest(BaseModel):
     top_k: int = Field(default=20, ge=1, le=100)
     company_name: str | None = Field(default=None, max_length=200)
     seniority: str | None = Field(default=None, max_length=50)
-    # SGSAL-032: restrict the similar-role CARDS to one kind of employer. The pay range and
+    # SGSAL-033: restrict the similar-role CARDS to one kind of employer. The pay range and
     # verdict always use the unscoped pool. "public" = government or government-linked.
     employer_type: Literal["direct", "government", "gov_linked", "public", "major"] | None = None
 
@@ -57,7 +57,7 @@ class LowballResult(BaseModel):
     total_listings: int | None = None
     # SGSAL-027: open postings among the 500 nearest; cards show open roles first
     open_matched: int | None = None
-    # SGSAL-032: the employer_type the cards were restricted to (None = all employers)
+    # SGSAL-033: the employer_type the cards were restricted to (None = all employers)
     cards_scope: str | None = None
 
 
@@ -140,7 +140,7 @@ _SCOPE_TYPES: dict[str, tuple[str, ...]] = {
 
 
 def _employer_keys(store: Storage) -> dict[str, tuple[str, str | None]]:
-    """lower(company name) -> (employer_type, basis) for every labelled company (SGSAL-032),
+    """lower(company name) -> (employer_type, basis) for every labelled company (SGSAL-033),
     refreshed hourly. Before migration 029 the map is empty, so fall back to the agency keys."""
     import time as _time
 
@@ -233,7 +233,7 @@ def _build_similar_jobs(
                 & agency_keys
             ),
             "direct_employer": direct_by_canonical.get(score_key),
-            # SGSAL-032: agency | government | gov_linked | major | None, with its stated basis
+            # SGSAL-033: agency | government | gov_linked | major | None, with its stated basis
             "employer_type": _row_employer(j, employer_keys)[0],
             "employer_basis": _row_employer(j, employer_keys)[1],
             "description": raw_desc or None,
@@ -396,7 +396,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
     salary_jobs = _dedup_by_job_uuid(
         [j for j in salary_jobs if j.get("salary_min") is not None and _has_valid_salary(j)]
     )
-    # SGSAL-032: an employer_type restricts the CARDS only; percentiles above/below are untouched.
+    # SGSAL-033: an employer_type restricts the CARDS only; percentiles above/below are untouched.
     card_pool, card_scores = jobs_all, uuid_to_score_all
     if body.employer_type == "direct":
         card_pool = [j for j in jobs_all if _row_employer(j, employer_keys)[0] != "agency"]

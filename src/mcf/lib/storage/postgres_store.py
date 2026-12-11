@@ -15,6 +15,8 @@ from typing import Any, Iterable, Sequence
 import psycopg2
 import psycopg2.extras
 from pgvector.psycopg2 import register_vector
+
+from mcf.lib.companies.names import name_key, pick_display_name
 from psycopg2 import pool as pg_pool
 from psycopg2.extras import execute_values
 
@@ -61,7 +63,7 @@ SELECT content_hash,
   FROM ranked
  GROUP BY content_hash"""
 
-# SGSAL-032: must stay identical to scripts/migrations/029_employer_types.sql.
+# SGSAL-033: must stay identical to scripts/migrations/030_employer_types.sql.
 _COMPANY_LABELS_DDL = """CREATE TABLE IF NOT EXISTS company_labels (
     match_key   TEXT PRIMARY KEY,
     match_kind  TEXT NOT NULL CHECK (match_kind IN ('uen', 'name')),
@@ -71,8 +73,9 @@ _COMPANY_LABELS_DDL = """CREATE TABLE IF NOT EXISTS company_labels (
     added_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 )"""
 
-# SGSAL-028/032: must stay identical to the company_stats statement in
-# scripts/migrations/029_employer_types.sql.
+# SGSAL-033: must stay identical to the company_stats statement in
+# scripts/migrations/030_employer_types.sql (tests/test_migration_030.py). Older databases are
+# upgraded by upgrade_company_stats_view().
 _COMPANY_STATS_VIEW_SQL = r"""CREATE MATERIALIZED VIEW IF NOT EXISTS company_stats AS
 WITH base AS (
     SELECT j.job_uuid,
@@ -84,6 +87,22 @@ WITH base AS (
            CASE WHEN j.salary_min IS NOT NULL AND j.salary_max IS NOT NULL
                 THEN (j.salary_min + j.salary_max) / 2
                 ELSE j.salary_min END                           AS salary_mid,
+           -- pay kind (mcf.lib.companies.pay.pay_kind): hourly / daily rates and part-time or
+           -- internship pay are kept out of "typical pay", which is full-time monthly only
+           CASE WHEN j.salary_min IS NULL OR COALESCE(j.salary_max, j.salary_min) < 5 THEN NULL
+                WHEN COALESCE(j.salary_max, j.salary_min) < 100 THEN 'hourly'
+                WHEN COALESCE(j.salary_max, j.salary_min) < 500 THEN 'daily'
+                WHEN j.employment_types_json ~* '"(full time|permanent)"' THEN 'standard'
+                WHEN j.employment_types_json ~* '"part time"' THEN 'part_time'
+                WHEN j.employment_types_json ~* '"internship' THEN 'internship'
+                ELSE 'standard' END                             AS pay_kind,
+           -- ad text, open ads only: an employment-agency licence number, or wording that
+           -- says the role is with a client (thresholds applied per company below)
+           (j.is_active AND j.description IS NOT NULL AND length(j.description) > 100)  AS described,
+           (j.is_active AND j.description ~* '\mEA\s*(licen[cs]e|lic|reg|registration|personnel|no)\M|\m\d{2}C\d{4}\M') AS ea_ad,
+           (j.is_active AND j.description ~* '\m(our|my) client(''s|’s)?\s*(,|is|are|has|in|based|located|-|–|:|who|which|seeks|seeking|requires|needs)|\mon behalf of (our|a|the|my) client\M|\mfor (our|my) client\M|\mpersonnel (to be|will be|shall be) deployed\M|\mname of authority\M|\m(to be|will be|shall be) (deployed|seconded|stationed) (to|at)\M|\moutsourced (staff|personnel|role|position|contract)\M') AS client_ad,
+           (c.ssic_code_2020 ~ '^(72|84|85|86|91|94)'
+            OR COALESCE(j.company_canonical, j.company_name) ~* 'ministry')             AS public_body_row,
            j.categories_json,
            pg.repost_count, pg.distinct_companies,
            c.ssic_code_2020, c.ssic_description,
@@ -98,7 +117,7 @@ WITH base AS (
                 AND COALESCE(j.company_canonical, j.company_name)
                     ~* '(recruit|staffing|headhunt|employment agenc|personnel|human resource|\mhr\M|manpower)'
                 AND COALESCE(j.company_canonical, j.company_name) !~* 'ministry'))  AS agency_row,
-           -- SGSAL-032 employer types: UEN entity type GA (government agency) or a
+           -- SGSAL-033 employer types: UEN entity type GA (government agency) or a
            -- curated company_labels row (UEN match first). GB and GS are NOT rules: they also
            -- cover the Law Society and independent schools, so statutory boards are curated.
            (c.uen ~ '^[ST]\d{2}GA')                                    AS gov_uen_row,
@@ -130,7 +149,7 @@ WITH base AS (
       FROM (SELECT company_key, role_family,
                    (percentile_cont(0.5) WITHIN GROUP (ORDER BY salary_mid))::int AS med,
                    count(*)::int AS n
-              FROM base WHERE is_active AND salary_mid IS NOT NULL GROUP BY 1, 2) x
+              FROM base WHERE is_active AND salary_mid IS NOT NULL AND pay_kind = 'standard' GROUP BY 1, 2) x
      GROUP BY company_key
 ), cat AS (
     SELECT company_key, jsonb_object_agg(category, n) AS category_counts
@@ -149,14 +168,20 @@ WITH base AS (
            (count(*) FILTER (WHERE is_active AND distinct_companies >= 2))::int         AS multi_company_count,
            COALESCE(max(repost_count) FILTER (WHERE is_active), 1)::int                 AS max_repost_count,
            (percentile_cont(0.5) WITHIN GROUP (ORDER BY salary_mid)
-                FILTER (WHERE is_active AND salary_mid IS NOT NULL))::int               AS median_salary,
-           (count(salary_mid) FILTER (WHERE is_active))::int                            AS salary_sample,
+                FILTER (WHERE is_active AND salary_mid IS NOT NULL AND pay_kind = 'standard'))::int AS median_salary,
+           (count(salary_mid) FILTER (WHERE is_active AND pay_kind = 'standard'))::int  AS salary_sample,
+           (count(*) FILTER (WHERE is_active AND pay_kind IS NOT NULL
+                                   AND pay_kind <> 'standard'))::int                    AS nonstandard_pay_count,
+           (count(*) FILTER (WHERE described))::int                                     AS described_ads,
+           (count(*) FILTER (WHERE ea_ad))::int                                         AS ea_licence_ads,
+           (count(*) FILTER (WHERE client_ad))::int                                     AS client_ads,
+           COALESCE(bool_or(public_body_row), FALSE)                                    AS public_body,
            count(*)::int                                                                AS total_seen,
            min(first_seen_at)                                                           AS first_seen,
            max(last_seen_at)                                                            AS last_seen,
            mode() WITHIN GROUP (ORDER BY ssic_code_2020)                                AS ssic_code_2020,
            mode() WITHIN GROUP (ORDER BY ssic_description)                              AS ssic_description,
-           COALESCE(bool_or(agency_row), FALSE)                                         AS is_agency,
+           COALESCE(bool_or(agency_row), FALSE)                                         AS registered_agency,
            COALESCE(bool_or(gov_uen_row), FALSE)                                        AS gov_uen,
            min(cur_rank)                                                                AS cur_rank,
            (array_agg(cur_basis ORDER BY cur_rank) FILTER (WHERE cur_rank IS NOT NULL))[1] AS cur_basis,
@@ -164,6 +189,11 @@ WITH base AS (
            array_agg(DISTINCT company)                                                  AS name_variants
       FROM base
      GROUP BY company_key
+), flagged AS (
+    -- agency: registered as one (SSIC 78 / vetted name), or its own open ads carry an
+    -- employment-agency licence number (2+ ads; public bodies never)
+    SELECT g.*, (g.registered_agency OR (g.ea_licence_ads >= 2 AND NOT g.public_body)) AS is_agency
+      FROM agg g
 )
 SELECT a.company_key, a.company, a.active_count, a.distinct_postings, a.reposted_count,
        a.multi_company_count, a.max_repost_count, a.median_salary, a.salary_sample,
@@ -176,8 +206,15 @@ SELECT a.company_key, a.company, a.active_count, a.distinct_postings, a.reposted
        COALESCE(fs.family_salary_n, '{}'::jsonb)   AS family_salary_n,
        COALESCE(c.category_counts, '{}'::jsonb)    AS category_counts,
        a.total_seen, a.first_seen, a.last_seen,
-       a.ssic_code_2020, a.ssic_description, a.is_agency,
-       -- precedence: agency, government, government-linked, major employer; NULL = untagged
+       a.ssic_code_2020, a.ssic_description,
+       a.is_agency,
+       -- hires for clients: not an agency, but 30%+ of its described open ads (10+) say the
+       -- role is with a client or that staff are deployed to one
+       (NOT a.registered_agency AND NOT (a.ea_licence_ads >= 2) AND NOT a.public_body
+        AND a.described_ads >= 10 AND a.client_ads::numeric / a.described_ads >= 0.3)   AS hires_for_clients,
+       a.nonstandard_pay_count, a.described_ads, a.ea_licence_ads, a.client_ads,
+       -- employer type precedence: agency, government, government-linked, major employer;
+       -- NULL = untagged. is_agency always equals employer_type = 'agency'.
        CASE WHEN a.is_agency THEN 'agency'
             WHEN a.gov_uen OR a.cur_rank = 1 THEN 'government'
             WHEN a.cur_rank = 2 THEN 'gov_linked'
@@ -186,11 +223,12 @@ SELECT a.company_key, a.company, a.active_count, a.distinct_postings, a.reposted
             WHEN a.cur_rank IS NOT NULL THEN a.cur_basis
             WHEN a.gov_uen THEN 'Registered as a government agency' END              AS employer_basis,
        a.name_variants
-  FROM agg a
+  FROM flagged a
   LEFT JOIN fam f USING (company_key)
   LEFT JOIN famsal fs USING (company_key)
   LEFT JOIN cat c USING (company_key)
- WHERE a.active_count > 0"""
+ WHERE a.active_count > 0
+"""
 
 # SGSAL-030: must stay identical to scripts/migrations/028_market_stats.sql (tests/test_migration_028.py).
 _MARKET_STATS_VIEW_SQL = """CREATE MATERIALIZED VIEW IF NOT EXISTS market_stats AS
@@ -379,6 +417,11 @@ UPDATE jobs j SET canonical_job_uuid = canon.canonical
 """
 
 
+def _like_escape(text: str | None) -> str:
+    """Escape LIKE wildcards so user-typed text matches literally."""
+    return (text or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class PostgresStore(Storage):
     """PostgreSQL-backed persistence layer (Supabase)."""
 
@@ -435,9 +478,10 @@ class PostgresStore(Storage):
             # SGSAL-028 companies registry (migration 025) — must precede company_stats, which joins it.
             _COMPANIES_DDL,
             "CREATE INDEX IF NOT EXISTS idx_companies_uen ON companies (uen)",
-            # SGSAL-032 curated employer labels (migration 029) — must precede company_stats.
+            # SGSAL-033 curated employer labels (migration 030) — must precede company_stats.
             _COMPANY_LABELS_DDL,
-            # SGSAL-026/028/032 company_stats (migration 029). Production migrated by hand.
+            # SGSAL-026/028/032/033 company_stats (migration 030). An existing older view is left
+            # alone here and rebuilt at crawl end by upgrade_company_stats_view().
             _COMPANY_STATS_VIEW_SQL,
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_company_stats_key ON company_stats (company_key)",
             "CREATE INDEX IF NOT EXISTS idx_company_stats_active ON company_stats (active_count DESC)",
@@ -3010,6 +3054,34 @@ class PostgresStore(Storage):
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row)) for row in cur.fetchall()]
 
+    def get_company_job_counts(self, company_name: str) -> dict:
+        with self._transaction_cur() as cur:
+            cur.execute("SET LOCAL statement_timeout = 0")
+            cur.execute(
+                "SELECT count(*)::int, (count(*) FILTER (WHERE is_active))::int, min(first_seen_at) "
+                "FROM jobs "
+                "WHERE company_canonical = %s OR (company_canonical IS NULL AND company_name = %s)",
+                (company_name, company_name),
+            )
+            total, active, first_seen = cur.fetchone()
+            return {"total": total or 0, "active": active or 0, "first_seen": first_seen}
+
+    def get_open_jobs_by_company(self, company_name: str) -> list[dict]:
+        with self._transaction_cur() as cur:
+            cur.execute("SET LOCAL statement_timeout = 0")
+            cur.execute(
+                "SELECT job_uuid, title, salary_min, salary_max, first_seen_at, last_seen_at, "
+                "employment_types_json, min_years_experience, job_url, "
+                "COALESCE(role_family, 'other') AS role_family "
+                "FROM jobs "
+                "WHERE is_active = TRUE "
+                "AND (company_canonical = %s OR (company_canonical IS NULL AND company_name = %s)) "
+                "ORDER BY first_seen_at DESC NULLS LAST, job_uuid",
+                (company_name, company_name),
+            )
+            cols = [d[0] for d in cur.description]
+            return [dict(zip(cols, row)) for row in cur.fetchall()]
+
     def get_top_companies(self, limit: int = 20) -> list[dict]:
         with self._transaction_cur() as cur:
             cur.execute("SET LOCAL statement_timeout = 0")
@@ -3029,29 +3101,134 @@ class PostgresStore(Storage):
 
     # === Company stats (SGSAL-026) ===
 
+    # Columns added by migrations 029 and 030 are read through to_jsonb(cs), which yields NULL on
+    # a view that predates them, so every query here works before and after the view is upgraded.
+    _HIRES_FOR_CLIENTS = "COALESCE((to_jsonb(cs)->>'hires_for_clients')::boolean, FALSE)"
+    _EMPLOYER_TYPE = "(to_jsonb(cs)->>'employer_type')"
     _COMPANY_STATS_COLS = (
-        "company_key, company, active_count, distinct_postings, reposted_count, "
-        "multi_company_count, max_repost_count, median_salary, salary_sample, "
-        "role_family_counts, family_count, top_family, top_family_share, category_counts, "
-        "total_seen, first_seen, last_seen, ssic_code_2020, ssic_description, is_agency, "
-        "employer_type, employer_basis"
+        "cs.company_key, cs.company, cs.active_count, cs.distinct_postings, cs.reposted_count, "
+        "cs.multi_company_count, cs.max_repost_count, cs.median_salary, cs.salary_sample, "
+        "cs.role_family_counts, cs.family_count, cs.top_family, cs.top_family_share, cs.category_counts, "
+        "cs.total_seen, cs.first_seen, cs.last_seen, cs.ssic_code_2020, cs.ssic_description, cs.is_agency, "
+        f"{_HIRES_FOR_CLIENTS} AS hires_for_clients, "
+        "COALESCE((to_jsonb(cs)->>'nonstandard_pay_count')::int, 0) AS nonstandard_pay_count, "
+        "COALESCE((to_jsonb(cs)->>'described_ads')::int, 0) AS described_ads, "
+        "COALESCE((to_jsonb(cs)->>'ea_licence_ads')::int, 0) AS ea_licence_ads, "
+        "COALESCE((to_jsonb(cs)->>'client_ads')::int, 0) AS client_ads, "
+        f"{_EMPLOYER_TYPE} AS employer_type, "
+        "to_jsonb(cs)->>'employer_basis' AS employer_basis"
     )
-    # SGSAL-032: employer_type filter values -> WHERE clause. "direct" = not an agency,
-    # "public" = government or government-linked. Anything else means no filter.
+    # SGSAL-033: employer filter values -> WHERE clause. "direct" = hiring for itself (neither
+    # an agency nor a firm that hires for clients), "agency" = either of those, "public" =
+    # government or government-linked. Anything else means no filter.
     _EMPLOYER_TYPE_WHERE = {
-        "direct": "employer_type IS DISTINCT FROM 'agency'",
-        "agency": "employer_type = 'agency'",
-        "government": "employer_type = 'government'",
-        "gov_linked": "employer_type = 'gov_linked'",
-        "major": "employer_type = 'major'",
-        "public": "employer_type IN ('government', 'gov_linked')",
+        "direct": f"(cs.is_agency = FALSE AND NOT {_HIRES_FOR_CLIENTS})",
+        "agency": f"(cs.is_agency = TRUE OR {_HIRES_FOR_CLIENTS})",
+        "government": f"{_EMPLOYER_TYPE} = 'government'",
+        "gov_linked": f"{_EMPLOYER_TYPE} = 'gov_linked'",
+        "major": f"{_EMPLOYER_TYPE} = 'major'",
+        "public": f"{_EMPLOYER_TYPE} IN ('government', 'gov_linked')",
     }
     _COMPANY_SORTS = {
         "openings": "COALESCE(%(family_count_expr)s, active_count) DESC",
         "distinct": "distinct_postings DESC",
         "repost_rate": "(reposted_count::float / NULLIF(active_count, 0)) DESC NULLS LAST",
-        "median_salary": "%(family_median_expr)s DESC NULLS LAST",
+        # Pay ranking only counts figures backed by _PAY_RANK_MIN_ADS salaried ads, so a
+        # "$21,450 from 4 ads" row cannot lead; thinner rows follow in openings order.
+        "median_salary": "(CASE WHEN %(pay_n_expr)s >= 10 THEN %(family_median_expr)s END) DESC NULLS LAST",
     }
+
+    def upgrade_company_stats_view(self) -> bool:
+        """Rebuild company_stats (and market_stats, which reads it) when the database still has
+        a pre-030 definition (no employer_type column). One transaction: either both views are
+        replaced or nothing changes. Returns True when it rebuilt."""
+        with self._transaction_cur() as cur:
+            cur.execute("SET LOCAL statement_timeout = 0")
+            cur.execute(
+                "SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('company_stats') "
+                "AND attname IN ('hires_for_clients', 'employer_type') AND NOT attisdropped"
+            )
+            if len(cur.fetchall()) == 2:
+                return False
+            cur.execute(_COMPANY_LABELS_DDL)
+            cur.execute("ALTER TABLE company_labels ENABLE ROW LEVEL SECURITY")
+            cur.execute("DROP MATERIALIZED VIEW IF EXISTS market_stats")
+            cur.execute("DROP MATERIALIZED VIEW IF EXISTS company_stats")
+            cur.execute(_COMPANY_STATS_VIEW_SQL)
+            cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_company_stats_key ON company_stats (company_key)")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_company_stats_active ON company_stats (active_count DESC)")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_company_stats_employer_type ON company_stats (employer_type)")
+            cur.execute(_MARKET_STATS_VIEW_SQL)
+            cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_market_stats_key ON market_stats (dimension, key)")
+            return True
+
+    def link_company_name_variants(self, dry_run: bool = False) -> list[dict]:
+        """Show spelling variants of one organisation as one company.
+
+        Groups every displayed name (``COALESCE(company_canonical, company_name)``) by
+        ``mcf.lib.companies.names.name_key``; in each group of 2+ the best spelling
+        (``pick_display_name``) becomes ``company_canonical`` for all of the group's ads and the
+        other spellings are recorded in ``company_aliases``. Job rows are never deleted. Safe to
+        re-run: a name already pointing at its group's display name is left alone.
+
+        Returns one dict per group changed: {"display", "merged": [names], "jobs": rows updated}.
+        """
+        with self._transaction_cur() as cur:
+            cur.execute("SET LOCAL statement_timeout = 0")
+            cur.execute(
+                """
+                SELECT COALESCE(company_canonical, company_name)   AS name,
+                       bool_or(company_canonical IS NOT NULL)      AS is_canonical,
+                       (count(*) FILTER (WHERE is_active))::int    AS active,
+                       count(*)::int                               AS total
+                  FROM jobs
+                 WHERE company_name IS NOT NULL
+                 GROUP BY 1
+                """
+            )
+            rows = [dict(zip(("name", "is_canonical", "active", "total"), r)) for r in cur.fetchall()]
+            cur.execute("SELECT canonical_name FROM company_aliases WHERE is_excluded = TRUE")
+            excluded = {r[0] for r in cur.fetchall()}
+
+            groups: dict[str, list[dict]] = {}
+            for r in rows:
+                key = name_key(r["name"])
+                if key and r["name"] not in excluded:
+                    groups.setdefault(key, []).append(r)
+
+            changed: list[dict] = []
+            for members in groups.values():
+                if len(members) < 2:
+                    continue
+                display = pick_display_name(members)
+                losers = [m["name"] for m in members if m["name"] != display]
+                updated = 0
+                if not dry_run:
+                    # every raw spelling behind a losing name now points at the display name
+                    cur.execute(
+                        """
+                        INSERT INTO company_aliases (raw_name, canonical_name)
+                        SELECT DISTINCT company_name, %s FROM jobs
+                         WHERE company_name IS NOT NULL
+                           AND (company_canonical = ANY(%s)
+                                OR (company_canonical IS NULL AND company_name = ANY(%s)))
+                        ON CONFLICT (raw_name) DO UPDATE SET canonical_name = EXCLUDED.canonical_name
+                        """,
+                        (display, losers, losers),
+                    )
+                    cur.execute(
+                        "UPDATE company_aliases SET canonical_name = %s WHERE canonical_name = ANY(%s)",
+                        (display, losers),
+                    )
+                    cur.execute(
+                        # written as two indexable conditions (idx on company_canonical / company_name)
+                        "UPDATE jobs SET company_canonical = %s WHERE company_name IS NOT NULL "
+                        "AND (company_canonical = ANY(%s) OR (company_canonical IS NULL AND company_name = ANY(%s)))",
+                        (display, losers, losers),
+                    )
+                    updated = cur.rowcount
+                changed.append({"display": display, "merged": losers, "jobs": updated})
+            return changed
 
     def refresh_company_stats(self) -> None:
         with self._transaction_cur() as cur:
@@ -3089,6 +3266,7 @@ class PostgresStore(Storage):
         family: str | None = None,
         category: str | None = None,
         q: str | None = None,
+        q_also: Sequence[str] = (),
         agency: str = "all",
         employer_type: str | None = None,
         min_active: int = 10,
@@ -3103,6 +3281,7 @@ class PostgresStore(Storage):
         order = self._COMPANY_SORTS.get(sort, self._COMPANY_SORTS["openings"]) % {
             "family_count_expr": family_expr,
             "family_median_expr": family_median_expr if family else "median_salary",
+            "pay_n_expr": f"COALESCE({family_n_expr}, 0)" if family else "salary_sample",
         }
         # The openings floor applies to the chosen job type's openings when one is picked (SGSAL-030):
         # "10+ openings" under Data & AI means 10+ data openings, not 10 openings company-wide.
@@ -3111,14 +3290,36 @@ class PostgresStore(Storage):
             where.append("role_family_counts ? %(family)s")
         if category:
             where.append("category_counts ? %(category)s")
+        # Name search: the typed text anywhere in the name, any spelling recorded for the company
+        # in company_aliases, or a known short name's full form (q_also, e.g. "NUH"). Best
+        # matches first: the exact name, a short-name expansion, a name starting with the
+        # text, a word starting with it, then the rest.
+        also = [a.strip() for a in q_also if a and a.strip()]
         if q:
-            where.append("company ILIKE %(q)s")
+            where.append(
+                "(company ILIKE ANY(%(q_pats)s::text[]) OR company_key IN ("
+                "SELECT lower(canonical_name) FROM company_aliases "
+                "WHERE raw_name ILIKE %(q_like)s AND canonical_name IS NOT NULL AND is_excluded = FALSE))"
+            )
+            order = (
+                "(CASE WHEN company_key = lower(%(q_raw)s) THEN 0"
+                " WHEN company ILIKE ANY(%(q_also_pats)s::text[]) THEN 1"
+                " WHEN company ILIKE %(q_prefix)s THEN 2"
+                " WHEN company ILIKE %(q_word)s THEN 3 ELSE 4 END), " + order
+            )
+        # employer filter: direct / agency keep the SGSAL-032 meaning (a firm that hires for
+        # clients counts with the agencies); the other values read the employer type.
         if employer_filter:
             where.append(employer_filter)
         params = {
             "family": family,
             "category": category,
-            "q": f"%{q}%" if q else None,
+            "q_raw": q,
+            "q_like": f"%{_like_escape(q)}%" if q else None,
+            "q_prefix": f"{_like_escape(q)}%" if q else None,
+            "q_word": f"% {_like_escape(q)}%" if q else None,
+            "q_also_pats": [f"%{_like_escape(a)}%" for a in also] if q else [],
+            "q_pats": [f"%{_like_escape(t)}%" for t in [q, *also]] if q else [],
             "min_active": max(1, int(min_active)),
             "limit": max(1, min(int(limit), 200)),
         }
@@ -3131,7 +3332,7 @@ class PostgresStore(Storage):
                     SELECT {self._COMPANY_STATS_COLS}, {family_expr} AS family_active_count,
                            {family_median_expr} AS family_median_salary,
                            {family_n_expr} AS family_salary_sample
-                      FROM company_stats
+                      FROM company_stats cs
                      WHERE {where_sql}
                      ORDER BY {order}, active_count DESC, company ASC
                      LIMIT %(limit)s
@@ -3145,14 +3346,14 @@ class PostgresStore(Storage):
                     SELECT count(*)::int,
                            COALESCE(sum(COALESCE({family_expr}, active_count)), 0)::int,
                            (percentile_cont(0.5) WITHIN GROUP (ORDER BY median_salary))::int
-                      FROM company_stats
+                      FROM company_stats cs
                      WHERE {where_sql}
                     """,
                     params,
                 )
                 total, openings, median = cur.fetchone()
         except (psycopg2.errors.UndefinedTable, psycopg2.errors.UndefinedColumn):
-            logger.warning("company_stats view missing or outdated - run scripts/migrations/029_employer_types.sql")
+            logger.warning("company_stats view missing or outdated - run scripts/migrations/030_employer_types.sql")
             return empty
         return {
             "rows": rows,
@@ -3166,7 +3367,7 @@ class PostgresStore(Storage):
                 cur.execute(
                     f"SELECT {self._COMPANY_STATS_COLS}, NULL::int AS family_active_count, "
                     "NULL::int AS family_median_salary, NULL::int AS family_salary_sample "
-                    "FROM company_stats WHERE company_key = lower(%s)",
+                    "FROM company_stats cs WHERE cs.company_key = lower(%s)",
                     (company_name,),
                 )
                 row = cur.fetchone()
@@ -3345,7 +3546,7 @@ class PostgresStore(Storage):
     def get_employer_type_keys(self) -> dict[str, tuple[str, str | None]]:
         """Every spelling (canonical key and raw active-job company names) of each labelled
         company -> (employer_type, employer_basis), straight from ``company_stats`` so card
-        tags and the companies page can never disagree. {} before migration 029."""
+        tags and the companies page can never disagree. {} before migration 030."""
         try:
             with self._cur() as cur:
                 cur.execute(

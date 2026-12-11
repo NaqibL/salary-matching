@@ -1,4 +1,4 @@
-"""Load the curated employer labels (SGSAL-032) from scripts/seeds/company_labels.csv.
+"""Load the curated employer labels (SGSAL-033) from scripts/seeds/company_labels.csv.
 
 The CSV is the source of truth: rows are upserted on match_key and keys no longer in the file
 are deleted. The whole file is validated before the database is touched; one bad row aborts.
@@ -103,7 +103,7 @@ def load(csv_path: Path | str, database_url: str, *, dry_run: bool, resolve: boo
                 cur.execute("SELECT match_key, match_kind, label, basis, source_url FROM company_labels")
                 existing = {r[0]: tuple(r[1:]) for r in cur.fetchall()}
             elif not dry_run:
-                raise LabelFileError("company_labels does not exist: apply scripts/migrations/029_employer_types.sql first")
+                raise LabelFileError("company_labels does not exist: apply scripts/migrations/030_employer_types.sql first")
             diff = diff_labels(rows, existing)
             if resolve:
                 cur.execute("SET statement_timeout = 0")

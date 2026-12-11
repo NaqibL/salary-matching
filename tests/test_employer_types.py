@@ -1,4 +1,4 @@
-"""SGSAL-032: curated label file, loader validation and the checker's card tagging (no DB needed
+"""SGSAL-033: curated label file, loader validation and the checker's card tagging (no DB needed
 except the dry-run test, which is skipped without DATABASE_URL)."""
 
 import os

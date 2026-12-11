@@ -13,7 +13,7 @@ import {
 } from '@/lib/similarRoleFilters'
 import type { CardEmployerScope } from '@/lib/types'
 
-/** SGSAL-032: which employers the cards come from. Changing it refetches the cards (server-side). */
+/** SGSAL-033: which employers the cards come from. Changing it refetches the cards (server-side). */
 export const EMPLOYER_SCOPE_OPTIONS: ReadonlyArray<{ value: CardEmployerScope | ''; label: string; noun: string }> = [
   { value: '', label: 'All employers', noun: 'all employers' },
   { value: 'direct', label: 'Direct employers', noun: 'direct employers' },

@@ -1,5 +1,5 @@
 ---
-id: SGSAL-032
+id: SGSAL-033
 project: salary-matching
 title: Employer types — government, government-linked and major-employer labels, usable as a search filter
 status: in-progress
@@ -57,7 +57,7 @@ Owner steps, in order:
 
 1. Review `scripts/seeds/company_labels.csv` (especially Singtel / Singapore Airlines as
    government-linked, and the Fortune Global 500 rows, which were written from memory).
-2. Apply `scripts/migrations/029_employer_types.sql`, run `scripts/load_company_labels.py`
+2. Apply `scripts/migrations/030_employer_types.sql`, run `scripts/load_company_labels.py`
    (`--dry-run` first), refresh `company_stats` then `market_stats`.
 3. Add GitHub secrets `CAG_ALGOLIA_APP_ID` and `CAG_ALGOLIA_API_KEY` (values in `.env.example`),
    and the same two lines to the local `.env`; run one `mcf crawl-incremental --source cag`.
@@ -89,3 +89,22 @@ no Careers@Gov crawl. Resume from "Owner steps" item 2 once writes are back.
 - A 20-job test crawl had run before the decision: those rows were set inactive (not deleted) and
   the 6 registry rows it created were removed. 1,982 historical `cag:` rows remain, all inactive.
 - Left: scoped-search timing, browser check, merge and deploy (backend before frontend).
+
+## Integrated with master 2026-12-11; renumbered SGSAL-033
+
+The branch had been cut from a local master 7 commits behind `origin/master` (PRs #1 to #3:
+companies list and profile rebuilt, checker fixes, and company name merging / pay kinds / "hires
+for clients", which master's commits and code call SGSAL-032 and ship as migration
+`029_company_stats_v4.sql`). This ticket was therefore renumbered from SGSAL-032 to SGSAL-033.
+
+- One view: `scripts/migrations/030_employer_types.sql` = the 029 view unchanged plus
+  `employer_type`, `employer_basis`, `name_variants`. `is_agency` is master's rule (registration,
+  or 2+ ads with an agency licence number), so the "agency rule unchanged from 027" statement
+  above no longer holds.
+- `upgrade_company_stats_view()` rebuilds when `employer_type` is missing; queries read the new
+  columns through `to_jsonb(cs)`, so either code version works on either view.
+- Companies page: master's rebuilt page kept; an "Employer type" select
+  (`?employer=public|major`) replaces the five-way control from this ticket's first build.
+  Labels show where the "Recruitment agency" note does, with the basis on hover; the company
+  profile shows the label and its basis line.
+- `direct` / `agency` filters keep master's meaning (firms hiring for clients count with agencies).

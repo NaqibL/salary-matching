@@ -1,7 +1,7 @@
 import { Building2, Landmark, Network, Star } from 'lucide-react'
 import type { EmployerType } from '@/lib/types'
 
-/** SGSAL-032: one label per company. Each states a fact; `basis` says where it comes from. */
+/** SGSAL-033: one label per company. Each states a fact; `basis` says where it comes from. */
 export const EMPLOYER_LABEL: Record<EmployerType, string> = {
   agency: 'Recruitment agency',
   government: 'Government',

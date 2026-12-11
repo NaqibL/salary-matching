@@ -1,18 +1,20 @@
--- scripts/migrations/029_employer_types.sql
--- SGSAL-032: one employer_type per company (agency | government | gov_linked | major | NULL).
+-- scripts/migrations/030_employer_types.sql
+-- SGSAL-033: one employer_type per company (agency | government | gov_linked | major | NULL),
+-- on top of company_stats v4 (migration 029_company_stats_v4.sql), whose columns and rules are
+-- all kept: full-time-monthly "typical pay", the licence-number agency rule, hires_for_clients.
 --   company_labels  curated rows, loaded from scripts/seeds/company_labels.csv by
 --                   scripts/load_company_labels.py (match by UEN, or by lower(canonical name)).
---   company_stats   rebuilt with employer_type + employer_basis. is_agency is unchanged
---                   (migration 027 rule) and always equals employer_type = 'agency'.
+--   company_stats   v4 plus employer_type, employer_basis and name_variants. is_agency is the
+--                   v4 rule unchanged and always equals employer_type = 'agency'.
 --   market_stats    unchanged statement from migration 028; it joins company_stats, so it has
 --                   to be dropped and recreated around the rebuild.
 -- Rules: the agency rule wins; government = UEN entity type GA or a curated row;
--- gov_linked and major are curated only. Never a name keyword.
+-- gov_linked and major are curated only. Never a name keyword, never the job source.
 --
--- Apply to Supabase BY HAND immediately before deploying (about 1-2 min; the dashboard and the
--- companies page read empty while the views rebuild). Old code keeps working: every previous
--- column is still there. Then run the loader and REFRESH company_stats + market_stats.
--- ensure_schema() carries the CREATE copies.
+-- Applied automatically at the end of the next crawl (Storage.upgrade_company_stats_view, one
+-- transaction) once the code is deployed, or by hand with this file (about 1-2 min). Code on
+-- either side of the migration keeps working: new columns are read through to_jsonb(cs).
+-- Afterwards run the loader (if company_labels is empty) and REFRESH company_stats + market_stats.
 
 CREATE TABLE IF NOT EXISTS company_labels (
     match_key   TEXT PRIMARY KEY,
@@ -38,6 +40,22 @@ WITH base AS (
            CASE WHEN j.salary_min IS NOT NULL AND j.salary_max IS NOT NULL
                 THEN (j.salary_min + j.salary_max) / 2
                 ELSE j.salary_min END                           AS salary_mid,
+           -- pay kind (mcf.lib.companies.pay.pay_kind): hourly / daily rates and part-time or
+           -- internship pay are kept out of "typical pay", which is full-time monthly only
+           CASE WHEN j.salary_min IS NULL OR COALESCE(j.salary_max, j.salary_min) < 5 THEN NULL
+                WHEN COALESCE(j.salary_max, j.salary_min) < 100 THEN 'hourly'
+                WHEN COALESCE(j.salary_max, j.salary_min) < 500 THEN 'daily'
+                WHEN j.employment_types_json ~* '"(full time|permanent)"' THEN 'standard'
+                WHEN j.employment_types_json ~* '"part time"' THEN 'part_time'
+                WHEN j.employment_types_json ~* '"internship' THEN 'internship'
+                ELSE 'standard' END                             AS pay_kind,
+           -- ad text, open ads only: an employment-agency licence number, or wording that
+           -- says the role is with a client (thresholds applied per company below)
+           (j.is_active AND j.description IS NOT NULL AND length(j.description) > 100)  AS described,
+           (j.is_active AND j.description ~* '\mEA\s*(licen[cs]e|lic|reg|registration|personnel|no)\M|\m\d{2}C\d{4}\M') AS ea_ad,
+           (j.is_active AND j.description ~* '\m(our|my) client(''s|’s)?\s*(,|is|are|has|in|based|located|-|–|:|who|which|seeks|seeking|requires|needs)|\mon behalf of (our|a|the|my) client\M|\mfor (our|my) client\M|\mpersonnel (to be|will be|shall be) deployed\M|\mname of authority\M|\m(to be|will be|shall be) (deployed|seconded|stationed) (to|at)\M|\moutsourced (staff|personnel|role|position|contract)\M') AS client_ad,
+           (c.ssic_code_2020 ~ '^(72|84|85|86|91|94)'
+            OR COALESCE(j.company_canonical, j.company_name) ~* 'ministry')             AS public_body_row,
            j.categories_json,
            pg.repost_count, pg.distinct_companies,
            c.ssic_code_2020, c.ssic_description,
@@ -52,7 +70,7 @@ WITH base AS (
                 AND COALESCE(j.company_canonical, j.company_name)
                     ~* '(recruit|staffing|headhunt|employment agenc|personnel|human resource|\mhr\M|manpower)'
                 AND COALESCE(j.company_canonical, j.company_name) !~* 'ministry'))  AS agency_row,
-           -- SGSAL-032 employer types: UEN entity type GA (government agency) or a
+           -- SGSAL-033 employer types: UEN entity type GA (government agency) or a
            -- curated company_labels row (UEN match first). GB and GS are NOT rules: they also
            -- cover the Law Society and independent schools, so statutory boards are curated.
            (c.uen ~ '^[ST]\d{2}GA')                                    AS gov_uen_row,
@@ -84,7 +102,7 @@ WITH base AS (
       FROM (SELECT company_key, role_family,
                    (percentile_cont(0.5) WITHIN GROUP (ORDER BY salary_mid))::int AS med,
                    count(*)::int AS n
-              FROM base WHERE is_active AND salary_mid IS NOT NULL GROUP BY 1, 2) x
+              FROM base WHERE is_active AND salary_mid IS NOT NULL AND pay_kind = 'standard' GROUP BY 1, 2) x
      GROUP BY company_key
 ), cat AS (
     SELECT company_key, jsonb_object_agg(category, n) AS category_counts
@@ -103,14 +121,20 @@ WITH base AS (
            (count(*) FILTER (WHERE is_active AND distinct_companies >= 2))::int         AS multi_company_count,
            COALESCE(max(repost_count) FILTER (WHERE is_active), 1)::int                 AS max_repost_count,
            (percentile_cont(0.5) WITHIN GROUP (ORDER BY salary_mid)
-                FILTER (WHERE is_active AND salary_mid IS NOT NULL))::int               AS median_salary,
-           (count(salary_mid) FILTER (WHERE is_active))::int                            AS salary_sample,
+                FILTER (WHERE is_active AND salary_mid IS NOT NULL AND pay_kind = 'standard'))::int AS median_salary,
+           (count(salary_mid) FILTER (WHERE is_active AND pay_kind = 'standard'))::int  AS salary_sample,
+           (count(*) FILTER (WHERE is_active AND pay_kind IS NOT NULL
+                                   AND pay_kind <> 'standard'))::int                    AS nonstandard_pay_count,
+           (count(*) FILTER (WHERE described))::int                                     AS described_ads,
+           (count(*) FILTER (WHERE ea_ad))::int                                         AS ea_licence_ads,
+           (count(*) FILTER (WHERE client_ad))::int                                     AS client_ads,
+           COALESCE(bool_or(public_body_row), FALSE)                                    AS public_body,
            count(*)::int                                                                AS total_seen,
            min(first_seen_at)                                                           AS first_seen,
            max(last_seen_at)                                                            AS last_seen,
            mode() WITHIN GROUP (ORDER BY ssic_code_2020)                                AS ssic_code_2020,
            mode() WITHIN GROUP (ORDER BY ssic_description)                              AS ssic_description,
-           COALESCE(bool_or(agency_row), FALSE)                                         AS is_agency,
+           COALESCE(bool_or(agency_row), FALSE)                                         AS registered_agency,
            COALESCE(bool_or(gov_uen_row), FALSE)                                        AS gov_uen,
            min(cur_rank)                                                                AS cur_rank,
            (array_agg(cur_basis ORDER BY cur_rank) FILTER (WHERE cur_rank IS NOT NULL))[1] AS cur_basis,
@@ -118,6 +142,11 @@ WITH base AS (
            array_agg(DISTINCT company)                                                  AS name_variants
       FROM base
      GROUP BY company_key
+), flagged AS (
+    -- agency: registered as one (SSIC 78 / vetted name), or its own open ads carry an
+    -- employment-agency licence number (2+ ads; public bodies never)
+    SELECT g.*, (g.registered_agency OR (g.ea_licence_ads >= 2 AND NOT g.public_body)) AS is_agency
+      FROM agg g
 )
 SELECT a.company_key, a.company, a.active_count, a.distinct_postings, a.reposted_count,
        a.multi_company_count, a.max_repost_count, a.median_salary, a.salary_sample,
@@ -130,8 +159,15 @@ SELECT a.company_key, a.company, a.active_count, a.distinct_postings, a.reposted
        COALESCE(fs.family_salary_n, '{}'::jsonb)   AS family_salary_n,
        COALESCE(c.category_counts, '{}'::jsonb)    AS category_counts,
        a.total_seen, a.first_seen, a.last_seen,
-       a.ssic_code_2020, a.ssic_description, a.is_agency,
-       -- precedence: agency, government, government-linked, major employer; NULL = untagged
+       a.ssic_code_2020, a.ssic_description,
+       a.is_agency,
+       -- hires for clients: not an agency, but 30%+ of its described open ads (10+) say the
+       -- role is with a client or that staff are deployed to one
+       (NOT a.registered_agency AND NOT (a.ea_licence_ads >= 2) AND NOT a.public_body
+        AND a.described_ads >= 10 AND a.client_ads::numeric / a.described_ads >= 0.3)   AS hires_for_clients,
+       a.nonstandard_pay_count, a.described_ads, a.ea_licence_ads, a.client_ads,
+       -- employer type precedence: agency, government, government-linked, major employer;
+       -- NULL = untagged. is_agency always equals employer_type = 'agency'.
        CASE WHEN a.is_agency THEN 'agency'
             WHEN a.gov_uen OR a.cur_rank = 1 THEN 'government'
             WHEN a.cur_rank = 2 THEN 'gov_linked'
@@ -140,7 +176,7 @@ SELECT a.company_key, a.company, a.active_count, a.distinct_postings, a.reposted
             WHEN a.cur_rank IS NOT NULL THEN a.cur_basis
             WHEN a.gov_uen THEN 'Registered as a government agency' END              AS employer_basis,
        a.name_variants
-  FROM agg a
+  FROM flagged a
   LEFT JOIN fam f USING (company_key)
   LEFT JOIN famsal fs USING (company_key)
   LEFT JOIN cat c USING (company_key)

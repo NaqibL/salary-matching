@@ -640,11 +640,35 @@ class Storage(ABC):
         ...
 
     @abstractmethod
+    def get_company_job_counts(self, company_name: str) -> dict:
+        """{"total": int, "active": int, "first_seen": datetime | None} for the company's ads."""
+        ...
+
+    @abstractmethod
+    def get_open_jobs_by_company(self, company_name: str) -> list[dict]:
+        """The company's open ads, newest first, with the columns the company profile shows
+        (job_uuid, title, salary_min/max, first/last_seen_at, employment_types_json,
+        min_years_experience, job_url, role_family)."""
+        ...
+
+    @abstractmethod
     def get_top_companies(self, limit: int = 20) -> list[dict]:
         """Return top companies by active job count as [{name, active_count}]."""
         ...
 
     # === Company stats (SGSAL-026, company_stats materialised view) ===
+
+    @abstractmethod
+    def upgrade_company_stats_view(self) -> bool:
+        """Rebuild company_stats and market_stats when the database predates migration 030.
+        Call at crawl end before the refreshes. Returns True when it rebuilt."""
+
+    @abstractmethod
+    def link_company_name_variants(self, dry_run: bool = False) -> list[dict]:
+        """Merge spelling variants of one organisation (same ``name_key``) under one display
+        name by setting ``jobs.company_canonical`` and recording ``company_aliases``. Never
+        deletes rows; safe to re-run. Call at crawl end before the view refreshes.
+        Returns [{"display", "merged", "jobs"}] for the groups it changed."""
 
     @abstractmethod
     def refresh_company_stats(self) -> None:
@@ -669,6 +693,7 @@ class Storage(ABC):
         family: str | None = None,
         category: str | None = None,
         q: str | None = None,
+        q_also: Sequence[str] = (),
         agency: str = "all",
         employer_type: str | None = None,
         min_active: int = 10,
@@ -677,9 +702,15 @@ class Storage(ABC):
     ) -> dict:
         """Filtered, sorted company_stats rows.
 
-        ``employer_type`` (SGSAL-032) is ``all`` | ``direct`` (not an agency) | ``agency`` |
-        ``government`` | ``gov_linked`` | ``public`` (government or gov_linked) | ``major``;
-        unknown values mean no filter. When it is None the legacy ``agency`` argument applies.
+        ``q`` is a name search: it matches the text anywhere in the company name or in any
+        spelling recorded in ``company_aliases``; ``q_also`` adds further name fragments (the
+        full form of a short name). With ``q`` the best name matches come first. Sorting by
+        ``median_salary`` ranks only figures backed by 10+ salaried ads; thinner rows follow.
+
+        ``employer_type`` (SGSAL-033) is ``all`` | ``direct`` (hiring for itself) | ``agency``
+        (agency or a firm that hires for clients) | ``government`` | ``gov_linked`` | ``public``
+        (government or gov_linked) | ``major``; unknown values mean no filter. When it is None
+        the legacy ``agency`` argument applies.
 
         Returns {"rows": [...], "total_matching": int, "summary": {"companies", "openings",
         "median_salary"}}. Each row carries every view column plus ``family_active_count``
@@ -736,7 +767,7 @@ class Storage(ABC):
     def get_employer_type_keys(self) -> dict[str, tuple[str, str | None]]:
         """lower(name) and lower(company_canonical) of every labelled company ->
         (employer_type, employer_basis); employer_type is agency | government | gov_linked | major
-        (SGSAL-032, from company_stats). {} when the view predates migration 029."""
+        (SGSAL-033, from company_stats). {} when the view predates migration 030."""
 
     @abstractmethod
     def get_jobs_ranked_by_employer_types(

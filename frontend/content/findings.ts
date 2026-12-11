@@ -41,7 +41,7 @@ export const FINDINGS: FindingEntry[] = [
       { value: '78', label: 'companies with live ads labelled Government or Government-linked', asOf: '11 Dec 2026' },
       { value: '171', label: 'companies with live ads labelled Major employer', asOf: '11 Dec 2026' },
     ],
-    changelogAnchor: 'sgsal-032-employer-types',
+    changelogAnchor: 'sgsal-033-employer-types',
   },
   {
     slug: 'dashboard-v3',

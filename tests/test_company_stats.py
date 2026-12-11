@@ -46,13 +46,53 @@ def test_stats_agency_filter_and_sorts(store):
     by_rate = store.get_company_stats(sort="repost_rate", min_active=10, limit=5)["rows"]
     rates = [r["reposted_count"] / r["active_count"] for r in by_rate]
     assert rates == sorted(rates, reverse=True)
-    by_pay = store.get_company_stats(sort="median_salary", min_active=10, limit=5)["rows"]
-    pays = [r["median_salary"] for r in by_pay]
+    # pay ranking: figures backed by 10+ salaried ads lead, highest first; thinner rows follow
+    by_pay = store.get_company_stats(sort="median_salary", min_active=1, limit=50)["rows"]
+    solid = [r["salary_sample"] >= 10 for r in by_pay]
+    assert solid == sorted(solid, reverse=True)
+    pays = [r["median_salary"] for r in by_pay if r["salary_sample"] >= 10]
     assert pays == sorted(pays, reverse=True)
+    fam_pay = store.get_company_stats(sort="median_salary", family="healthcare_allied", min_active=1, limit=50)["rows"]
+    fam_solid = [(r["family_salary_sample"] or 0) >= 10 for r in fam_pay]
+    assert fam_solid == sorted(fam_solid, reverse=True)
+    fam_pays = [r["family_median_salary"] for r in fam_pay if (r["family_salary_sample"] or 0) >= 10]
+    assert fam_pays == sorted(fam_pays, reverse=True)
+
+
+def test_name_search_ranks_and_escapes(store):
+    top = store.get_company_stats(min_active=1, limit=1)["rows"]
+    if not top:
+        pytest.skip("company_stats empty")
+    name = top[0]["company"]
+    exact = store.get_company_stats(q=name.upper(), min_active=1, limit=5)["rows"]
+    assert exact[0]["company_key"] == top[0]["company_key"]
+    # a short name's full form (q_also) is searched as well and outranks plain substring hits
+    via_also = store.get_company_stats(q="zz-no-such-text", q_also=[name], min_active=1, limit=5)["rows"]
+    assert via_also and via_also[0]["company_key"] == top[0]["company_key"]
+    assert store.get_company_stats(q="%", min_active=1, limit=5)["rows"] == []
+    assert store.get_company_stats(q="_", min_active=1, limit=5)["total_matching"] <= store.get_company_stats(
+        min_active=1, limit=1
+    )["total_matching"]
+
+
+def test_open_jobs_and_counts_agree(store):
+    top = store.get_company_stats(min_active=1, limit=1)["rows"]
+    if not top:
+        pytest.skip("company_stats empty")
+    name = top[0]["company"]
+    counts = store.get_company_job_counts(name)
+    jobs = store.get_open_jobs_by_company(name)
+    assert counts["active"] == len(jobs) <= counts["total"]
+    assert all(j["role_family"] for j in jobs)
+    assert store.get_company_job_counts("no such company zzz") == {"total": 0, "active": 0, "first_seen": None}
+    assert store.get_open_jobs_by_company("no such company zzz") == []
 
 
 def test_one_and_top_reposted(store):
-    top = store.get_company_stats(min_active=10, limit=1)["rows"][0]
+    rows = store.get_company_stats(min_active=10, limit=1)["rows"]
+    if not rows:
+        pytest.skip("company_stats empty")
+    top = rows[0]
     one = store.get_company_stats_one(top["company"])
     assert one is not None and one["company_key"] == top["company_key"]
     assert store.get_company_stats_one("no such company zzz") is None
@@ -73,24 +113,47 @@ def test_agency_rule_spares_public_bodies(store):
     assert "nus" not in keys and "a*star" not in keys
 
 
-# --- SGSAL-032 employer types (need migration 029 applied and the labels loaded) ---
+def test_client_and_pay_columns_are_consistent(store):
+    """SGSAL-032: an agency is never also "hires for clients"; "direct" shows neither; typical pay
+    counts standard ads only, so its sample and the other-pay count never exceed the open ads."""
+    rows = store.get_company_stats(min_active=1, limit=200)["rows"]
+    for r in rows:
+        assert not (r["is_agency"] and r["hires_for_clients"])
+        assert r["salary_sample"] + r["nonstandard_pay_count"] <= r["active_count"]
+        assert r["client_ads"] <= r["described_ads"] <= r["active_count"]
+    direct = store.get_company_stats(agency="direct", min_active=1, limit=200)["rows"]
+    assert all(not r["is_agency"] and not r["hires_for_clients"] for r in direct)
+    others = store.get_company_stats(agency="agency", min_active=1, limit=200)["rows"]
+    assert all(r["is_agency"] or r["hires_for_clients"] for r in others)
+
+
+def test_view_upgrade_is_a_no_op_once_current(store):
+    store.upgrade_company_stats_view()
+    assert store.upgrade_company_stats_view() is False
+
+
+# --- SGSAL-033 employer types (need migration 030 applied and the labels loaded) ---
 
 
 def _has_employer_types(store) -> bool:
-    row = store.get_company_stats(min_active=1, limit=1)["rows"]
-    return bool(row) and "employer_type" in row[0]
+    with store._cur() as cur:
+        cur.execute(
+            "SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('company_stats') "
+            "AND attname = 'employer_type' AND NOT attisdropped"
+        )
+        return cur.fetchone() is not None
 
 
 def test_employer_type_filter_and_invariants(store):
     if not _has_employer_types(store):
-        pytest.skip("migration 029 not applied")
+        pytest.skip("migration 030 not applied")
     for et in ("agency", "government", "gov_linked", "major"):
         rows = store.get_company_stats(employer_type=et, min_active=1, limit=50)["rows"]
         assert all(r["employer_type"] == et for r in rows), et
     public = store.get_company_stats(employer_type="public", min_active=1, limit=200)["rows"]
     assert all(r["employer_type"] in ("government", "gov_linked") for r in public)
     direct = store.get_company_stats(employer_type="direct", min_active=1, limit=50)["rows"]
-    assert all(r["employer_type"] != "agency" for r in direct)
+    assert all(r["employer_type"] != "agency" and not r["hires_for_clients"] for r in direct)
     everything = store.get_company_stats(min_active=1, limit=200)["rows"]
     assert all(r["is_agency"] == (r["employer_type"] == "agency") for r in everything)
     assert all(r["employer_basis"] for r in everything if r["employer_type"] not in (None, "agency"))
@@ -106,7 +169,7 @@ def test_employer_type_filter_and_invariants(store):
 
 def test_employer_rules(store):
     if not _has_employer_types(store):
-        pytest.skip("migration 029 not applied")
+        pytest.skip("migration 030 not applied")
     # never from a name keyword, never from a statutory-body or school UEN alone
     for name in ("MINISTRY OF FOOTBALL PRIVATE LIMITED", "LAW SOCIETY OF SINGAPORE", "Hwa Chong Institution"):
         row = store.get_company_stats_one(name)
@@ -122,7 +185,7 @@ def test_employer_rules(store):
 
 def test_scoped_search_returns_open_roles_in_scope(store):
     if not _has_employer_types(store):
-        pytest.skip("migration 029 not applied")
+        pytest.skip("migration 030 not applied")
     keys = store.get_employer_type_keys()
     if not any(t == "gov_linked" for t, _ in keys.values()):
         pytest.skip("labels not loaded")

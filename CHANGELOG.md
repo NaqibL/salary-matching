@@ -7,12 +7,14 @@ design notes under `docs/superpowers/specs/`.
 
 ---
 
-## SGSAL-032 employer types
+## SGSAL-033 employer types
 
-**2026-12-11.** One `employer_type` per company: `agency` (rule unchanged), `government`,
-`gov_linked`, `major`, or none. Migration 029 adds `company_labels` (curated rows matched by UEN or
+**2026-12-11.** (Numbered SGSAL-032 while in progress; renumbered because master's company name /
+pay kind / hires-for-clients work already uses that number and migration 029.)
+One `employer_type` per company: `agency` (rule unchanged), `government`,
+`gov_linked`, `major`, or none. Migration 030 (`030_employer_types.sql`) adds `company_labels` (curated rows matched by UEN or
 by lower(canonical name); source of truth `scripts/seeds/company_labels.csv`, loader
-`scripts/load_company_labels.py` with `--dry-run`) and rebuilds `company_stats` with
+`scripts/load_company_labels.py` with `--dry-run`) and rebuilds `company_stats` as the migration-029 view plus
 `employer_type`, `employer_basis` and `name_variants`; `market_stats` is dropped and recreated
 unchanged because it joins `company_stats`. Government = UEN entity type `GA` or a curated row. The first draft also used UEN `GB`/`GS`; a read-only run of the view
 showed those tag the Law Society, the Singapore Academy of Law and four independent schools, so
@@ -29,8 +31,9 @@ verdict are computed from the unscoped pool as before. Scoped cards = matches am
 plus open roles at those employers from an exact scan (`get_jobs_ranked_by_employer_types`, 6 s cap).
 Scanning those employers' closed history as well measured 5-11 s on a cold cache and a filtered
 HNSW pull of the nearest 8,000 took about 19 s, so the scan is open-roles-only. UI: `EmployerTag`
-(tooltip shows the basis), "Employer type" select on the checker, five-way control on the Companies
-page (`who=direct|public|major|agency|all`), basis line on the company profile.
+(tooltip shows the basis) and "Employer type" select on the checker; "Employer type" select on the
+Companies page (`employer=public|major`) beside the hide-agencies tick-box, the label shown where the
+agency note is; label and basis line on the company profile.
 Careers@Gov removed (owner decision, 2026-12-11): the source adapter (`cag_source.py`), the
 `--source cag|all` CLI values, the `CAG_ALGOLIA_*` env vars and the draft "every ad from Careers@Gov"
 government rule are gone; MyCareersFuture is the only source. No ad had arrived from it since
