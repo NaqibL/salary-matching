@@ -34,7 +34,7 @@ export const FINDINGS: FindingEntry[] = [
     kind: 'new',
     headline: 'Government, government-linked and major employers are now labelled, and you can filter by them.',
     body: [
-      'Until now a company was either a recruitment agency or unlabelled. Three labels join it. "Government" covers ministries, departments and statutory boards. "Government-linked" covers public universities, public healthcare, and companies majority-owned by the government or Temasek. "Major employer" means the company is part of a Straits Times Index or Fortune Global 500 company, or of a banking group with a full bank licence here. Each label comes from a registration record or a published list, never from a word in the company name, and every tag shows its basis when you hover over it. A company with no label is simply not on one of those lists.',
+      'Until now a company was either a recruitment agency or unlabelled. Three labels join it. "Government" covers ministries, departments and statutory boards. "Government-linked" covers public universities, public healthcare, and companies majority-owned by the government or Temasek. "Major employer" means the company is part of a Straits Times Index or Fortune Global 500 company, of a banking group with a full bank licence here, or of a Big Four accounting network. Each label comes from a registration record or a published list, never from a word in the company name, and every tag shows its basis when you hover over it. A company with no label is simply not on one of those lists.',
       'On the salary checker, a new "Employer type" choice shows similar roles from one kind of employer only. The pay range above the cards does not change when you use it. The Companies page has the same choice as a view.',
     ],
     figures: [
@@ -192,6 +192,6 @@ export const GLOSSARY: Array<{ term: string; definition: string }> = [
   {
     term: 'Major employer',
     definition:
-      'Part of a Straits Times Index company, a Fortune Global 500 company, or a banking group with a full bank licence in Singapore. It describes size by published lists; it says nothing about pay or working conditions.',
+      'Part of a Straits Times Index company, a Fortune Global 500 company, a banking group with a full bank licence in Singapore, or a Big Four accounting network. It describes size by published lists; it says nothing about pay or working conditions.',
   },
 ]

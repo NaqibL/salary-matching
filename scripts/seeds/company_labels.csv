@@ -9,6 +9,7 @@ T08GB0027D,uen,government,Statutory board,https://www.sgdi.gov.sg/,Land Transpor
 T08GA0012J,uen,government,Government ministry,https://www.sgdi.gov.sg/,Ministry of Education
 T08GB0031L,uen,government,Statutory board,https://www.sgdi.gov.sg/,Monetary Authority of Singapore
 T08GB0035F,uen,government,Statutory board,https://www.sgdi.gov.sg/,National Environment Agency
+T08GB0038E,uen,government,Statutory board,https://www.sgdi.gov.sg/,National Parks Board
 T08GB0039A,uen,government,Statutory board,https://www.sgdi.gov.sg/,Ngee Ann Polytechnic
 T08GB0045L,uen,government,Statutory board,https://www.sgdi.gov.sg/,Public Utilities Board
 T08GB0046G,uen,government,Statutory board,https://www.sgdi.gov.sg/,Republic Polytechnic
@@ -34,6 +35,7 @@ certis management services pte. ltd.,name,gov_linked,Wholly owned by Temasek,htt
 201802951K,uen,gov_linked,Wholly owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,CERTIS TECH-OPS AND SERVICES PTE. LTD.
 199001878M,uen,gov_linked,Wholly owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,CERTIS TECHNOLOGY (SINGAPORE) PTE. LTD.
 198904226R,uen,gov_linked,Public healthcare institution under MOH Holdings,https://www.moh.gov.sg/,Changi General Hospital
+ensign infosecurity,name,gov_linked,Majority-owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,Ensign InfoSecurity
 198102265N,uen,gov_linked,Wholly owned by the Government of Singapore,https://www.temasek.com.sg/en/our-investments/our-portfolio,GIC
 gic thomson pte. ltd.,name,gov_linked,Wholly owned by the Government of Singapore,https://www.temasek.com.sg/en/our-investments/our-portfolio,GIC THOMSON PTE. LTD.
 52930996C,uen,gov_linked,Public healthcare institution under MOH Holdings,https://www.moh.gov.sg/,Institute of Mental Health
@@ -80,18 +82,28 @@ ncs line singapore pte. ltd.,name,gov_linked,Subsidiary of Singtel (majority-own
 200306959Z,uen,gov_linked,Wholly owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,SP POWERGRID LIMITED
 st engineering,name,gov_linked,Majority-owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,ST Engineering
 201907611C,uen,gov_linked,Majority-owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,ST ENGINEERING GEO-INSIGHTS PTE. LTD.
+199902746G,uen,gov_linked,Majority-owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,ST ENGINEERING INFO-SECURITY PTE. LTD.
 201009091R,uen,gov_linked,Majority-owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,ST ENGINEERING SATELLITE SYSTEMS PTE. LTD.
 201228542D,uen,gov_linked,Wholly owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,STT GDC
 200304951Z,uen,gov_linked,Wholly owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,Surbana Jurong Consultants
+201428879H,uen,gov_linked,Wholly owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,SURBANA JURONG PRIVATE LIMITED
+200104325K,uen,gov_linked,Wholly owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,SURBANA JURONG SERVICES PTE. LTD.
+surbana site supervisors,name,gov_linked,Wholly owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,Surbana Site Supervisors
+surbana technologies,name,gov_linked,Wholly owned by Temasek,https://www.temasek.com.sg/en/our-investments/our-portfolio,Surbana Technologies
 200814464H,uen,gov_linked,Public healthcare institution under MOH Holdings,https://www.moh.gov.sg/,Synapxe
 199003683N,uen,gov_linked,Public healthcare institution under MOH Holdings,https://www.moh.gov.sg/,Tan Tock Seng Hospital
 201021165C,uen,gov_linked,Wholly owned by the Minister for Finance,https://www.temasek.com.sg/en/our-investments/our-portfolio,Temasek
 201431407D,uen,gov_linked,Public healthcare institution under MOH Holdings,https://www.moh.gov.sg/,VANGUARD HEALTHCARE PTE. LTD.
 201426682D,uen,gov_linked,Public healthcare institution under MOH Holdings,https://www.moh.gov.sg/,WoodlandsHealth
 201333346W,uen,gov_linked,Public healthcare institution under MOH Holdings,https://www.moh.gov.sg/,Yishun Community Hospital
+abbott laboratories,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Abbott Laboratories
+abbott manufacturing,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Abbott Manufacturing
+abbott medical,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Abbott Medical
 201206512R,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,AbbVie
 accenture,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Accenture
+agricultural bank of china,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Agricultural Bank of China
 200823574W,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Airbus
+202329444R,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,ALIBABA SOUTHEAST ASIA HOLDING PRIVATE LIMITED
 201903913C,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Allianz
 T11FC0131K,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,ALLIANZ GLOBAL CORPORATE & SPECIALTY SE Singapore Branch
 S98FC5644A,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,ALLIANZ SE
@@ -117,6 +129,7 @@ S71FC2142G,uen,major,Part of a Fortune Global 500 company (2025 list),https://fo
 199602432R,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,CBRE GWS
 chevron oronite pte ltd,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,CHEVRON ORONITE PTE LTD
 T01FC6150L,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,CHEVRON U.S.A. INC.
+china citic bank international singapore branch,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,China CITIC Bank International Singapore Branch
 T17FC0060B,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,China Communications Construction Company (Singapore Branch)
 199201093N,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,China Construction (South Pacific) Development
 T06FC6809L,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,CHINA CONSTRUCTION BANK CORPORATION SINGAPORE BRANCH
@@ -131,25 +144,35 @@ chubb asia pacific,name,major,Part of a Fortune Global 500 company (2025 list),h
 T08FC7288L,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,CISCO INTERNATIONAL LIMITED SINGAPORE BRANCH
 199508520K,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Cisco Systems (USA)
 citibank,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Citibank
+200607492H,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,CITIC CLSA CAPITAL PARTNERS SINGAPORE PTE. LTD.
+198703750W,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,CITIC SECURITIES SINGAPORE PTE. LTD.
+citicorp investment bank (singapore),name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Citicorp Investment Bank (Singapore)
 196300316Z,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,City Developments
+cma cgm asia shipping,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,CMA CGM Asia Shipping
+coca-cola singapore beverages,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Coca-Cola Singapore Beverages
 199905842G,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Compass Group (Singapore)
 S74FC2397J,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Credit Agricole Corporate and Investment Bank
 196800306E,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,DBS Bank
 T04FC6571G,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Dell Global (Singapore Branch)
-T08LL0721A,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Deloitte & Touche
-deloitte & touche management services pte ltd,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DELOITTE & TOUCHE MANAGEMENT SERVICES PTE LTD
-199404362E,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DELOITTE GLOBAL TAX CENTER ASIA PTE. LTD.
-197800820D,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DELOITTE SINGAPORE ASSURANCE PTE. LTD.
-202450493Z,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DELOITTE SINGAPORE SR&T PTE. LTD.
-202450494K,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DELOITTE SINGAPORE T&T CYBER PTE. LTD.
-199707499N,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DELOITTE SINGAPORE T&T PTE. LTD.
-202008330C,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DELOITTE SINGAPORE TAX SERVICES PTE. LTD.
+T08LL0721A,uen,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,Deloitte & Touche
+deloitte & touche management services pte ltd,name,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,DELOITTE & TOUCHE MANAGEMENT SERVICES PTE LTD
+199404362E,uen,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,DELOITTE GLOBAL TAX CENTER ASIA PTE. LTD.
+197800820D,uen,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,DELOITTE SINGAPORE ASSURANCE PTE. LTD.
+202450493Z,uen,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,DELOITTE SINGAPORE SR&T PTE. LTD.
+202450494K,uen,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,DELOITTE SINGAPORE T&T CYBER PTE. LTD.
+199707499N,uen,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,DELOITTE SINGAPORE T&T PTE. LTD.
+202008330C,uen,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,DELOITTE SINGAPORE TAX SERVICES PTE. LTD.
+199806227C,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DENSO INTERNATIONAL ASIA PTE. LTD.
 S72FC2238G,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Deutsche Bank
 197700524Z,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DHL Express (Singapore)
 197000723M,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DHL Global Forwarding (Singapore)
 199805868N,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DHL Supply Chain Singapore
 199203213N,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,DRAGAGES SINGAPORE PTE LTD
+ernst & young,name,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,Ernst & Young
+198905395E,uen,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,ERNST & YOUNG ADVISORY PTE. LTD.
 196800312N,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,EXXONMOBIL ASIA PACIFIC PTE. LTD.
+ey,name,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,EY
+200003326C,uen,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,EY CORPORATE SERVICES PTE. LTD.
 fedex,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,FedEx
 199604051E,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,GE Aviation
 S72FC2212K,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,GE Vernova
@@ -182,17 +205,21 @@ S87FC3803K,uen,major,Part of a Fortune Global 500 company (2025 list),https://fo
 198400703G,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,"ITOCHU PETROLEUM CO., (SINGAPORE) PTE. LTD."
 198904241G,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,ITOCHU SINGAPORE PTE LTD
 j.p. morgan securities,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,J.P. Morgan Securities
+199802859D,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,JARDINE ENGINEERING (SINGAPORE) PTE. LTD.
 200505218G,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Johnson & Johnson
 197601586K,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,JPMorgan Asset Management
 S74FC2367E,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,JPMorgan Chase Bank
+keppel capital international,name,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,Keppel Capital International
 199804799M,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,Keppel DHCS
 201529761N,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,KEPPEL DHCS O&M PTE. LTD.
 199000046Z,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,KEPPEL ENERGY PTE. LTD.
 189000001G,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,Keppel Management
 197402060R,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,KEPPEL SEGHERS ENGINEERING SINGAPORE PTE. LTD.
 198701200H,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,Keppel Technology Solutions
+kpmg services,name,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,KPMG Services
 199001413D,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,L'Oreal
 202607451W,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,L'Oreal Travel Retail
+lazada,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Lazada
 200415694W,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Lenovo
 200416497W,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,LG Electronics
 199303758R,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Linde Gas
@@ -234,6 +261,8 @@ T08FC7164D,uen,major,Part of a Fortune Global 500 company (2025 list),https://fo
 198403722K,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,PEPSICO INTERNATIONAL PTE. LTD.
 pfizer,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Pfizer
 198100402C,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Pratt & Whitney
+pricewaterhousecoopers,name,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,PricewaterhouseCoopers
+199506046R,uen,major,Member firm of a Big Four accounting network,https://en.wikipedia.org/wiki/Big_Four_accounting_firms,PRICEWATERHOUSECOOPERS GHRS PTE LTD
 T10FC0158J,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Procter & Gamble
 201127766C,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Qualcomm
 200502573D,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,Resorts World Sentosa
@@ -241,6 +270,7 @@ T10FC0158J,uen,major,Part of a Fortune Global 500 company (2025 list),https://fo
 198601884W,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,ROBERT BOSCH SECURITY SOLUTIONS PTE. LTD.
 roche,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Roche
 200702157K,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,"ROCHE SINGAPORE TECHNICAL OPERATIONS, PTE. LTD."
+199804527M,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,SAINT-GOBAIN (SINGAPORE) PTE. LTD.
 200410660N,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Salesforce
 samsung,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Samsung
 S90FC4239C,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Samsung C&T
@@ -260,6 +290,7 @@ schneider electric,name,major,Part of a Fortune Global 500 company (2025 list),h
 198902087C,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Shell
 siemens,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Siemens
 199904940D,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,Singapore Exchange
+smbc nikko securities,name,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,SMBC Nikko Securities
 S78FC2761B,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Societe Generale
 198905490E,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Sompo Insurance
 199000682N,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Sony
@@ -268,6 +299,7 @@ standard chartered bank,name,major,Part of a banking group holding a full bank l
 T03FC6366F,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Sumitomo Mitsui Banking Corporation
 201737271G,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Swiss Re
 201010405N,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,TESLA MOTORS SINGAPORE PRIVATE LIMITED
+the great eastern life assurance company,name,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,The Great Eastern Life Assurance Company
 202100940N,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,THERMO FISHER BIOPHARMA SERVICES PTE. LTD.
 200510503Z,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Thermo Fisher Scientific
 192300014M,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Tokio Marine Insurance
@@ -275,7 +307,12 @@ T03FC6366F,uen,major,Part of a Fortune Global 500 company (2025 list),https://fo
 201014307G,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,TOTALENERGIES EP SINGAPORE PTE. LTD.
 199002145R,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Toyota
 S98FC5560C,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,UBS
+193500026Z,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,UNITED OVERSEAS BANK LIMITED
+197100152R,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,UNITED OVERSEAS INSURANCE LIMITED
 uob,name,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,UOB
+uol claymore investment,name,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,UOL Claymore Investment
+uol hotel investments (orchard),name,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,UOL Hotel Investments (Orchard)
+uol somerset investments,name,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,UOL Somerset Investments
 201128506M,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,UPS ASIA GROUP PTE. LTD.
 198402886H,uen,major,Straits Times Index constituent or part of one (list of 2 May 2026),https://en.wikipedia.org/wiki/Straits_Times_Index,Venture Corporation
 201435096N,uen,major,Part of a Fortune Global 500 company (2025 list),https://fortune.com/ranking/global500/,Vinci Energies

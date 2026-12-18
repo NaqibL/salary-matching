@@ -17,7 +17,7 @@ export const EMPLOYER_TOOLTIP: Record<EmployerType, string> = {
   gov_linked:
     'Government-linked: a public institution (autonomous university, public healthcare) or a company majority-owned by the government or Temasek.',
   major:
-    'Major employer: part of a Straits Times Index company, a Fortune Global 500 company, or a banking group with a full bank licence in Singapore.',
+    'Major employer: part of a Straits Times Index company, a Fortune Global 500 company, a banking group with a full bank licence in Singapore, or a Big Four accounting network.',
 }
 
 const ICON = { agency: Building2, government: Landmark, gov_linked: Network, major: Star } as const

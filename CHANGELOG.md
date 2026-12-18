@@ -7,6 +7,18 @@ design notes under `docs/superpowers/specs/`.
 
 ---
 
+## SGSAL-035 employer tick-box before the search
+
+**2026-12-18.** Checker form: a tick-box "Government and major employers only". Ticked sends
+`employer_types: [government, gov_linked, major]` with the search, so the first cards already
+leave out recruitment agencies and unlabelled employers. It is the same state as the results
+page's "Employers" chips; cards only, percentiles and verdict unchanged. No backend change, no
+migration. Labels: a fourth basis for `major`, "Member firm of a Big Four accounting network"
+(Deloitte's rows cited the Fortune Global 500, which does not list the Big Four; Ernst & Young,
+KPMG and PwC were unlabelled), and 30 rows under the existing rules (National Parks Board,
+Surbana Jurong, Great Eastern, UOL, a second spelling of UOB, Alibaba/Lazada, Abbott and
+others). `company_labels.csv` goes from 285 to 322 rows.
+
 ## SGSAL-034 employer category filter
 
 **2026-12-11.** The single-choice employer selects of SGSAL-033 become one filter with five

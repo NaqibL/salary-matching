@@ -5,7 +5,9 @@ import Link from 'next/link'
 import { useState, useEffect, useRef } from 'react'
 import { lowballApi, companiesApi } from '@/lib/api'
 import type { LowballResult, SimilarJob } from '@/lib/types'
-import { describeCategories, type EmployerCategory } from '@/lib/employerCategories'
+import {
+  PUBLIC_AND_MAJOR, describeCategories, isPublicAndMajorOnly, type EmployerCategory,
+} from '@/lib/employerCategories'
 import {
   EMPTY_FILTERS,
   applySimilarRoleFilters,
@@ -682,6 +684,41 @@ export function LowballContent() {
                     placeholder="e.g. 5000"
                     className="max-w-xs"
                   />
+                </div>
+
+                {/* SGSAL-035: choose the employers before searching. Same state as the
+                    "Employers" chips on the results, so the two always agree. */}
+                <div>
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isPublicAndMajorOnly(employerCats)}
+                      onChange={(e) => setEmployerCats(e.target.checked ? PUBLIC_AND_MAJOR : [])}
+                      className="mt-0.5 size-4 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>
+                      <span className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
+                        Government and major employers only
+                      </span>
+                      <span className="block mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+                        Similar roles will come only from government bodies, government-linked employers and
+                        major employers (listed companies, global groups, banks and the Big Four accounting firms). Recruitment agencies and
+                        every other employer are left out. The pay range still uses all employers.
+                      </span>
+                    </span>
+                  </label>
+                  {employerCats.length > 0 && !isPublicAndMajorOnly(employerCats) && (
+                    <p className="mt-1.5 ml-[26px] text-xs text-slate-400 dark:text-slate-500">
+                      Similar roles are currently limited to {describeCategories(employerCats)}.{' '}
+                      <button
+                        type="button"
+                        onClick={() => setEmployerCats([])}
+                        className="font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300"
+                      >
+                        Show all employers
+                      </button>
+                    </p>
+                  )}
                 </div>
 
                 {error && (
