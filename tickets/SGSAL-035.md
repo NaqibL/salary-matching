@@ -2,7 +2,7 @@
 id: SGSAL-035
 project: salary-matching
 title: Checker — "Government and major employers only" tick-box before the search; label list review
-status: in-progress
+status: done
 priority: high
 type: feature
 labels: [frontend, product, data]
@@ -34,7 +34,7 @@ adds the same choice to the search form, so the first set of cards is already li
 `scripts/seeds/company_labels.csv` matched the database exactly (dry run: 0 insert / update /
 delete) before the edits below. 57 of 285 rows match no company with an open ad today.
 
-**Added to the CSV (30 rows, same rules as before, NOT yet loaded to production):**
+**Added to the CSV (30 rows, same rules as before, loaded 2026-12-18):**
 National Parks Board (statutory board); Surbana Jurong ×4, ST Engineering Info-Security, Ensign
 InfoSecurity (Temasek-owned); Great Eastern Life, United Overseas Bank Limited (a second
 spelling of UOB), United Overseas Insurance, UOL ×3, Jardine Engineering, Keppel Capital
@@ -80,7 +80,17 @@ the lists, not re-checked against the sources on the day.
 - Loader dry run with the new CSV: 30 insert, 0 update, 0 delete; all 30 resolve to a company.
 - Not done: a click-through in a browser (the browser extension was not connected).
 
-## Left to do
+## Shipped 2026-12-18
 
-Commit, load the labels (`scripts/load_company_labels.py`, then refresh `company_stats`),
-deploy, live check, owner answers to the three questions above.
+`master` at `63f08cd`. `company_labels` loaded (37 insert, 8 update, 0 delete; 322 rows) and
+`company_stats` refreshed (40 s). Companies with open ads: government 14, government-linked 67,
+major 190 (271 in all, was 234), holding 2,574 open ads (was 2,375). Live: the checker page
+serves the tick-box; `/api/companies/stats` returns National Parks Board under government and
+Ernst & Young, KPMG and PwC under major. The checker's card labels refresh hourly in the API
+(`_employer_keys`). Not done: a live checker search with the box ticked, and a click-through
+in a browser (the browser extension was not connected).
+
+## Still open
+
+Questions 2 and 3 above (a wider rule for `major`; the unchecked candidates), and the three
+known limits.
