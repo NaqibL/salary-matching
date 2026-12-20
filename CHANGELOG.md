@@ -7,6 +7,38 @@ design notes under `docs/superpowers/specs/`.
 
 ---
 
+## SGSAL-036 AI-assigned employer labels
+
+**2026-12-20.** The `major` label stops being list-matching. Every non-agency company with an
+open ad (12,922) was looked at once by a model and answered `government`, `gov_linked`, `major`,
+`none` or `unknown`, with the parent group, a one-sentence basis and a confidence. `major` now
+means large or widely known: the company or its group is listed, has about 1,000 staff or more,
+about S$100M revenue or more, or is a household name. The first run was done by 65 Claude Sonnet
+agents (`scripts/seeds/company_ai_answers.csv`); new companies are answered daily through
+OpenRouter (`COMPANY_LABEL_MODEL`, default `anthropic/claude-sonnet-5.5`) by a step in
+`daily-embed.yml`. Migration 031 (additive, no view rebuild): table `company_label_answers`;
+`company_labels.source` (`curated` | `ai`); `none` allowed as a curated label, which blocks an
+AI label. `Storage.sync_ai_company_labels()` copies answers at confidence 0.8 or more into
+`company_labels`; curated rows always win and the loader no longer touches AI rows. Result at
+0.8: 1,177 more labelled companies (1,160 major, 14 government-linked, 3 government); open ads at
+a labelled non-agency employer go from 2,472 to 7,468 of 42,094. Against the 262 labels that
+already existed the model labelled 247 and gave 236 the same label. The labelled-employer card
+scan with the larger set takes 0.6–1.8 s (cap 6 s). Checker and companies pages need no code
+change beyond copy: the tick-box, chips and tags read the same view. Limit: answers come from
+model memory with no lookups.
+
+**Pay range follows the employer filter.** Until now an employer filter changed the cards only.
+The range, percentile and verdict are now computed from ads at the chosen employers, open and
+closed; `range_scope` in the response says which employers were used (`null` = all). The pool is
+the 100 nearest postings at those employers (same size and salary rules as the unfiltered pool),
+limited to ads whose similarity is within 0.05 of the weakest ad in the unfiltered pool; with
+fewer than 20 salaried ads the range falls back to all employers and the page says so. Migration
+032: `employer_posting_vectors`, one halfvec(768) row per posting with an ad at a labelled
+employer (about 45,000 rows), with its own HNSW index, kept in step at crawl end by
+`Storage.refresh_employer_posting_vectors()`. Filtering a deep scan of the main index took
+11–13 s per search and was rejected. Sets that include agencies or unlabelled employers filter
+the 500 nearest ads. The results page reloads the whole result on a chip change.
+
 ## SGSAL-035 employer tick-box before the search
 
 **2026-12-18.** Checker form: a tick-box "Government and major employers only". Ticked sends
