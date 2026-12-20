@@ -38,10 +38,10 @@ class LowballCheckRequest(BaseModel):
     top_k: int = Field(default=20, ge=1, le=100)
     company_name: str | None = Field(default=None, max_length=200)
     seniority: str | None = Field(default=None, max_length=50)
-    # SGSAL-033: restrict the similar-role CARDS to one kind of employer. The pay range and
-    # verdict always use the unscoped pool. "public" = government or government-linked.
+    # SGSAL-033: restrict the similar-role cards to one kind of employer; since SGSAL-036 the
+    # pay range and verdict follow (see range_scope). "public" = government or government-linked.
     employer_type: Literal["direct", "government", "gov_linked", "public", "major"] | None = None
-    # SGSAL-034: any set of employer categories for the CARDS (supersedes employer_type).
+    # SGSAL-034: any set of employer categories (supersedes employer_type).
     # "other" = an employer with no label. Empty, or all five, means every employer.
     employer_types: list[Literal["government", "gov_linked", "major", "agency", "other"]] | None = Field(
         default=None, max_length=5
@@ -65,6 +65,10 @@ class LowballResult(BaseModel):
     # SGSAL-033/034: what the cards were restricted to (None = all employers): the legacy
     # employer_type value, or the chosen categories joined by commas
     cards_scope: str | None = None
+    # SGSAL-036: what the pay range, percentile and verdict were computed from. Equal to
+    # cards_scope when enough similar ads at the chosen employers state a salary; None when
+    # they come from all employers (no filter, or too few ads at the chosen employers).
+    range_scope: str | None = None
 
 
 class SalarySearchRequest(BaseModel):
@@ -298,6 +302,39 @@ def _has_valid_salary(job: dict) -> bool:
     return hi is None or hi >= 100
 
 
+# SGSAL-036: an employer filter narrows the pay range as well as the cards.
+# Fewer salaried ads than this at the chosen employers -> the range falls back to all employers.
+_RANGE_MIN_ADS = 20
+# Ads at the chosen employers count towards the range only while they are about as similar to
+# the query as the ads the unfiltered range uses: at most this far below the weakest of those.
+_RANGE_SIM_MARGIN = 0.05
+# How many of the nearest labelled-employer postings (open and closed) one search reads.
+_SCOPED_FETCH = 400
+
+
+def _is_compliant_range(job: dict) -> bool:
+    """EP rule used by the benchmark pool: salary_max <= 2 * salary_min (a missing max passes)."""
+    lo, hi = job.get("salary_min"), job.get("salary_max")
+    return lo is not None and (hi is None or hi <= 2 * lo)
+
+
+def _scoped_salary_pool(
+    rows: list[dict], scores: dict[str, float], size: int, floor: float | None = None
+) -> list[dict] | None:
+    """The salary pool for an employer filter: the `size` nearest postings among `rows` (one
+    row per posting, already limited to the chosen employers), dropping any below the
+    similarity `floor`, then keeping those with a usable salary range. None when fewer than
+    _RANGE_MIN_ADS remain, which tells the caller to keep the all-employer range."""
+    def score(j: dict) -> float:
+        return scores.get(j.get("canonical_job_uuid") or j["job_uuid"], scores.get(j["job_uuid"], 0.0))
+
+    nearest = sorted(rows, key=score, reverse=True)
+    if floor is not None:
+        nearest = [j for j in nearest if score(j) >= floor]
+    pool = [j for j in nearest[:size] if _is_compliant_range(j) and _has_valid_salary(j)]
+    return pool if len(pool) >= _RANGE_MIN_ADS else None
+
+
 def _salary_percentiles(salaries: list[int]) -> tuple[int, int, int]:
     qs = _quantiles(salaries, n=4)  # [p25, p50, p75]
     return int(qs[0]), int(qs[1]), int(qs[2])
@@ -414,8 +451,12 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
     salary_jobs = _dedup_by_job_uuid(
         [j for j in salary_jobs if j.get("salary_min") is not None and _has_valid_salary(j)]
     )
-    # SGSAL-033: an employer_type restricts the CARDS only; percentiles above/below are untouched.
+    # SGSAL-033/034: an employer filter restricts the cards. SGSAL-036: it restricts the pay
+    # range, percentile and verdict too, when enough similar ads at those employers state a
+    # salary (range_scope says which happened).
     card_pool, card_scores = jobs_all, uuid_to_score_all
+    pool_size = body.top_k * 5
+    scoped_pool: list[dict] | None = None
     categories = _card_categories(body)
     cards_scope = ",".join(categories) if categories else body.employer_type
     wanted: set[str] = set()
@@ -424,23 +465,41 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
         # the 500 nearest, so it is a plain filter of those.
         chosen = set(categories)
         card_pool = [j for j in jobs_all if (_row_employer(j, employer_keys)[0] or "other") in chosen]
+        scoped_pool = _scoped_salary_pool(card_pool, uuid_to_score_all, pool_size)
     elif categories:
         wanted = set(categories)
     elif body.employer_type == "direct":
         card_pool = [j for j in jobs_all if _row_employer(j, employer_keys)[0] != "agency"]
+        scoped_pool = _scoped_salary_pool(card_pool, uuid_to_score_all, pool_size)
     elif body.employer_type in _SCOPE_TYPES:
         wanted = set(_SCOPE_TYPES[body.employer_type])
     if wanted:
         # Labelled employers only: few of their ads sit among the 500 nearest overall.
         near = [j for j in jobs_all if _row_employer(j, employer_keys)[0] in wanted]
-        # Open roles at these employers, nearest first, beyond the 500 nearest overall.
-        scoped = store.get_jobs_ranked_by_employer_types(vector, sorted(wanted), limit=max(60, body.top_k * 3))
-        scoped_scores = {uuid: round(1.0 - dist, 4) for uuid, dist, _ in scoped}
+        # SGSAL-036: the nearest postings at these employers, open and closed, from their own
+        # small index (employer_posting_vectors). Empty until that table has been built.
+        scoped = store.get_employer_postings_ranked(vector, sorted(wanted), limit=_SCOPED_FETCH)
+        from_table = bool(scoped)
+        if not from_table:
+            # Before the table exists: open roles only, by an exact scan (SGSAL-033).
+            scoped = [
+                (u, d) for u, d, _ in
+                store.get_jobs_ranked_by_employer_types(vector, sorted(wanted), limit=max(60, body.top_k * 3))
+            ]
+        scoped_scores = {uuid: round(1.0 - dist, 4) for uuid, dist in scoped}
         extra_uuids = [u for u in scoped_scores if u not in uuid_to_score_all]
         extra = store.get_jobs_with_salary_by_uuids(extra_uuids, representative=True) if extra_uuids else []
         extra = [j for j in extra if _has_valid_salary(j) and _row_employer(j, employer_keys)[0] in wanted]
         card_scores = {**scoped_scores, **uuid_to_score_all}
         card_pool = _dedup_by_job_uuid(_by_score(near + extra, card_scores))
+        if from_table:
+            # Closed ads count towards the range exactly as they do without a filter. The
+            # floor keeps the pool about as close to the query as the unfiltered one.
+            floor = min(uuid_to_score.values(), default=0.0) - _RANGE_SIM_MARGIN
+            scoped_pool = _scoped_salary_pool(card_pool, card_scores, pool_size, floor=floor)
+    range_scope = cards_scope if scoped_pool is not None else None
+    if scoped_pool is not None:
+        salary_jobs = scoped_pool
     open_jobs = [j for j in card_pool if j.get("is_active") or _int_or(j.get("active_count"), 0) > 0]
     closed_jobs = [j for j in card_pool if not (j.get("is_active") or _int_or(j.get("active_count"), 0) > 0)]
     open_matched = len(open_jobs)
@@ -460,7 +519,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
             salary_coverage=len(salary_jobs), total_matched=len(jobs),
             similar_jobs=similar, company_similar_jobs=company_similar_jobs,
             total_listings=total_listings,
-            open_matched=open_matched, cards_scope=cards_scope,
+            open_matched=open_matched, cards_scope=cards_scope, range_scope=range_scope,
         )
 
     salaries = sorted(s for j in salary_jobs if (s := _effective_salary(j)) is not None)
@@ -474,7 +533,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
             salary_coverage=len(salaries), total_matched=len(jobs),
             similar_jobs=similar, company_similar_jobs=company_similar_jobs,
             total_listings=total_listings,
-            open_matched=open_matched, cards_scope=cards_scope,
+            open_matched=open_matched, cards_scope=cards_scope, range_scope=range_scope,
         )
 
     # Salary provided — compute verdict and percentile
@@ -496,7 +555,7 @@ def _compute_lowball(body: LowballCheckRequest, store: Storage, embedder: Embedd
         salary_coverage=len(salaries), total_matched=len(jobs),
         similar_jobs=similar, company_similar_jobs=company_similar_jobs,
         total_listings=total_listings,
-        open_matched=open_matched, cards_scope=cards_scope,
+        open_matched=open_matched, cards_scope=cards_scope, range_scope=range_scope,
     )
 
 

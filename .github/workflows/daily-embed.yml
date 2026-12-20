@@ -67,6 +67,19 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
 
+      # SGSAL-036: every company gets one employer-label answer (government, government-linked,
+      # major, none or unknown). This asks the model about companies that have no answer yet
+      # (new ones from today's crawl, a few dozen a day), copies the confident answers into
+      # company_labels and refreshes company_stats when a label changed. Curated rows in
+      # scripts/seeds/company_labels.csv always win. Must not fail the embed.
+      - name: Label new companies (employer type)
+        if: always()
+        continue-on-error: true
+        run: uv run python scripts/label_companies.py --limit 500 --workers 8
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+
       - name: Rebuild HNSW indexes
         run: |
           psql "$DATABASE_URL" <<'SQL'

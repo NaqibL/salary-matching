@@ -674,6 +674,51 @@ class Storage(ABC):
     def refresh_company_stats(self) -> None:
         """REFRESH MATERIALIZED VIEW CONCURRENTLY company_stats. Call at crawl end after posting_groups."""
 
+    # === AI-assigned employer labels (SGSAL-036, migration 031) ===
+
+    @abstractmethod
+    def ensure_company_label_schema(self) -> bool:
+        """Create ``company_label_answers`` and add ``company_labels.source`` (and the ``none``
+        label) when missing. Safe to repeat. Returns True when it changed the schema."""
+
+    @abstractmethod
+    def get_companies_to_label(self, limit: int | None = None) -> list[dict]:
+        """Companies in ``company_stats`` that are not agencies, carry no label and have no
+        stored answer, most ads first: [{"company_key", "company", "open_ads", "all_time_ads",
+        "ssic_description", "name_variants", "uen", "titles"}]."""
+
+    @abstractmethod
+    def save_company_label_answers(self, rows: list[dict]) -> int:
+        """Upsert answers by ``company_key``: {"company_key", "label", "parent_group", "basis",
+        "confidence", "model"}. Returns the number of rows written."""
+
+    @abstractmethod
+    def sync_ai_company_labels(self, threshold: float = 0.8, dry_run: bool = False) -> dict[str, list]:
+        """Rewrite the ``source = 'ai'`` rows of ``company_labels`` from the stored answers:
+        one row per company with a government / gov_linked / major answer at or above
+        ``threshold``, a basis, and no curated row (curated rows are never touched and always
+        win). Returns {"upsert": [(key, label, basis)], "delete": [key]}; with ``dry_run``
+        nothing is written. Refresh ``company_stats`` afterwards."""
+
+    @abstractmethod
+    def refresh_employer_posting_vectors(self, rebuild: bool = False) -> dict[str, int]:
+        """Bring ``employer_posting_vectors`` in step with ``company_stats``: one row per
+        posting (vector owner) that has an ad, open or closed, at a government,
+        government-linked or major employer. Creates the table and its index when missing.
+        Run after ``refresh_company_stats``. ``rebuild`` empties it first (needed after vectors
+        are re-embedded). Returns {"inserted", "updated", "deleted", "total"}."""
+
+    @abstractmethod
+    def get_employer_postings_ranked(
+        self,
+        query_embedding: Sequence[float],
+        employer_types: Sequence[str],
+        limit: int = 400,
+    ) -> list[tuple[str, float]]:
+        """(vector-owner job uuid, cosine distance) of the postings nearest to the query among
+        those with an ad at the given labelled employer types, open and closed, nearest first.
+        [] when the table has not been built or the search fails."""
+
     # === Market stats (SGSAL-030, market_stats materialised view) ===
 
     @abstractmethod

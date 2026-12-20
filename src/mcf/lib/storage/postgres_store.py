@@ -16,6 +16,7 @@ import psycopg2
 import psycopg2.extras
 from pgvector.psycopg2 import register_vector
 
+from mcf.lib.companies.labeller import plan_ai_label_rows
 from mcf.lib.companies.names import name_key, pick_display_name
 from psycopg2 import pool as pg_pool
 from psycopg2.extras import execute_values
@@ -72,6 +73,38 @@ _COMPANY_LABELS_DDL = """CREATE TABLE IF NOT EXISTS company_labels (
     source_url  TEXT,
     added_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 )"""
+
+# SGSAL-036: must stay identical to the statements in
+# scripts/migrations/031_company_label_answers.sql (tests/test_company_labels.py). Not part of
+# ensure_schema: applied by ensure_company_label_schema(), which the label scripts call.
+_COMPANY_LABEL_ANSWERS_SQL = """CREATE TABLE IF NOT EXISTS company_label_answers (
+    company_key    TEXT PRIMARY KEY,
+    label          TEXT NOT NULL CHECK (label IN ('government', 'gov_linked', 'major', 'none', 'unknown')),
+    parent_group   TEXT,
+    basis          TEXT,
+    confidence     REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+    model          TEXT NOT NULL,
+    labelled_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE company_label_answers ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE company_labels ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'curated';
+ALTER TABLE company_labels DROP CONSTRAINT IF EXISTS company_labels_source_check;
+ALTER TABLE company_labels ADD CONSTRAINT company_labels_source_check CHECK (source IN ('curated', 'ai'));
+ALTER TABLE company_labels DROP CONSTRAINT IF EXISTS company_labels_label_check;
+ALTER TABLE company_labels ADD CONSTRAINT company_labels_label_check
+    CHECK (label IN ('government', 'gov_linked', 'major', 'none'));"""
+
+# SGSAL-036: must stay identical to scripts/migrations/032_employer_posting_vectors.sql
+# (tests/test_employer_range.py). Applied by refresh_employer_posting_vectors(), not ensure_schema.
+_EMPLOYER_POSTING_VECTORS_SQL = """CREATE TABLE IF NOT EXISTS employer_posting_vectors (
+    job_uuid        TEXT PRIMARY KEY,
+    embedding       halfvec(768) NOT NULL,
+    employer_types  TEXT[] NOT NULL
+);
+ALTER TABLE employer_posting_vectors ENABLE ROW LEVEL SECURITY;"""
+
+_LABELLED_EMPLOYER_TYPES = ("government", "gov_linked", "major")
 
 # SGSAL-033: must stay identical to the company_stats statement in
 # scripts/migrations/030_employer_types.sql (tests/test_migration_030.py). Older databases are
@@ -3249,6 +3282,150 @@ class PostgresStore(Storage):
             cur.execute("SET LOCAL statement_timeout = 0")
             cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY market_stats")
 
+    # === AI-assigned employer labels (SGSAL-036, migration 031) ===
+
+    def ensure_company_label_schema(self) -> bool:
+        with self._transaction_cur() as cur:
+            cur.execute("SET LOCAL statement_timeout = 0")
+            cur.execute(
+                "SELECT to_regclass('company_label_answers') IS NOT NULL, "
+                "EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('company_labels') "
+                "        AND attname = 'source' AND NOT attisdropped), "
+                "COALESCE((SELECT pg_get_constraintdef(oid) LIKE '%%none%%' FROM pg_constraint "
+                "           WHERE conrelid = to_regclass('company_labels') "
+                "             AND conname = 'company_labels_label_check'), FALSE)"
+            )
+            if all(cur.fetchone()):
+                return False
+            cur.execute(_COMPANY_LABELS_DDL)
+            cur.execute("ALTER TABLE company_labels ENABLE ROW LEVEL SECURITY")
+            cur.execute(_COMPANY_LABEL_ANSWERS_SQL)
+            return True
+
+    def get_companies_to_label(self, limit: int | None = None) -> list[dict]:
+        with self._transaction_cur() as cur:
+            cur.execute("SET LOCAL statement_timeout = 0")
+            cur.execute(
+                """
+                WITH todo AS (
+                    SELECT cs.company_key, cs.company, cs.active_count, cs.total_seen,
+                           cs.ssic_description, to_jsonb(cs)->'name_variants' AS variants
+                      FROM company_stats cs
+                      LEFT JOIN company_label_answers a ON a.company_key = cs.company_key
+                     WHERE a.company_key IS NULL
+                       AND NOT cs.is_agency
+                       AND to_jsonb(cs)->>'employer_type' IS NULL
+                     ORDER BY cs.total_seen DESC, cs.company_key
+                     LIMIT %s
+                ), names AS (
+                    -- the spellings jobs carry for each company; both lookups below are indexed
+                    SELECT t.company_key, v.name
+                      FROM todo t
+                      CROSS JOIN LATERAL jsonb_array_elements_text(
+                          CASE WHEN jsonb_typeof(t.variants) = 'array' AND jsonb_array_length(t.variants) > 0
+                               THEN t.variants ELSE jsonb_build_array(t.company) END
+                      ) AS v(name)
+                ), titles AS (
+                    SELECT n.company_key, (array_agg(DISTINCT j.title))[1:5] AS titles
+                      FROM names n
+                      CROSS JOIN LATERAL (
+                          (SELECT title FROM jobs
+                            WHERE company_canonical = n.name AND is_active AND title IS NOT NULL LIMIT 5)
+                          UNION ALL
+                          (SELECT title FROM jobs
+                            WHERE company_canonical IS NULL AND company_name = n.name
+                              AND is_active AND title IS NOT NULL LIMIT 5)
+                      ) j
+                     GROUP BY n.company_key
+                )
+                SELECT t.company_key, t.company, t.active_count, t.total_seen, t.ssic_description,
+                       t.variants, c.uen, ti.titles
+                  FROM todo t
+                  LEFT JOIN companies c ON c.company_key = t.company_key
+                  LEFT JOIN titles ti ON ti.company_key = t.company_key
+                 ORDER BY t.total_seen DESC, t.company_key
+                """,
+                (limit,),
+            )
+            return [
+                {
+                    "company_key": r[0], "company": r[1], "open_ads": r[2], "all_time_ads": r[3],
+                    "ssic_description": r[4], "name_variants": list(r[5] or []), "uen": r[6],
+                    "titles": list(r[7] or []),
+                }
+                for r in cur.fetchall()
+            ]
+
+    def save_company_label_answers(self, rows: list[dict]) -> int:
+        values = {
+            r["company_key"]: (
+                r["company_key"], r["label"], r.get("parent_group") or None, r.get("basis") or None,
+                float(r["confidence"]), r["model"],
+            )
+            for r in rows
+            if r.get("company_key")
+        }
+        if not values:
+            return 0
+        with self._transaction_cur() as cur:
+            execute_values(
+                cur,
+                """
+                INSERT INTO company_label_answers (company_key, label, parent_group, basis, confidence, model)
+                VALUES %s
+                ON CONFLICT (company_key) DO UPDATE SET
+                    label = EXCLUDED.label, parent_group = EXCLUDED.parent_group,
+                    basis = EXCLUDED.basis, confidence = EXCLUDED.confidence,
+                    model = EXCLUDED.model, labelled_at = now()
+                """,
+                list(values.values()),
+                page_size=1000,
+            )
+        return len(values)
+
+    def sync_ai_company_labels(self, threshold: float = 0.8, dry_run: bool = False) -> dict[str, list]:
+        with self._transaction_cur() as cur:
+            cur.execute("SET LOCAL statement_timeout = 0")
+            # Company keys a curated row covers, resolved the way company_stats resolves them:
+            # a name row is its own key; a UEN row covers every company whose ads carry that UEN.
+            cur.execute(
+                """
+                SELECT match_key FROM company_labels WHERE source = 'curated' AND match_kind = 'name'
+                UNION
+                SELECT DISTINCT lower(COALESCE(j.company_canonical, j.company_name))
+                  FROM company_labels l
+                  JOIN companies c ON c.uen = l.match_key
+                  JOIN jobs j ON lower(j.company_name) = c.company_key
+                 WHERE l.source = 'curated' AND l.match_kind = 'uen' AND j.company_name IS NOT NULL
+                """
+            )
+            curated = {r[0] for r in cur.fetchall() if r[0]}
+            cur.execute("SELECT company_key, label, basis, confidence FROM company_label_answers")
+            answers = cur.fetchall()
+            cur.execute("SELECT match_key, label, basis FROM company_labels WHERE source = 'ai'")
+            existing = {r[0]: (r[1], r[2]) for r in cur.fetchall()}
+            plan = plan_ai_label_rows(answers, curated, existing, threshold)
+            if dry_run:
+                return plan
+            if plan["delete"]:
+                cur.execute(
+                    "DELETE FROM company_labels WHERE source = 'ai' AND match_key = ANY(%s)", (plan["delete"],)
+                )
+            if plan["upsert"]:
+                execute_values(
+                    cur,
+                    """
+                    INSERT INTO company_labels (match_key, match_kind, label, basis, source)
+                    VALUES %s
+                    ON CONFLICT (match_key) DO UPDATE SET
+                        label = EXCLUDED.label, basis = EXCLUDED.basis
+                     WHERE company_labels.source = 'ai'
+                    """,
+                    [(k, "name", label, basis, "ai") for k, label, basis in plan["upsert"]],
+                    page_size=1000,
+                )
+            return plan
+
     _MARKET_STATS_COLS = (
         "dimension, key, live, live_reposts, live_agency, live_multi_company, median_salary, salary_n, "
         "new_7d, new_prev_7d, new_28d, new_prev_28d, closed_7d, median_days_up, live_7d_ago, texts, computed_at"
@@ -3638,6 +3815,98 @@ class PostgresStore(Storage):
             return []
         except psycopg2.errors.QueryCanceled:
             logger.warning("scoped employer-type search timed out for %s", types)
+            return []
+
+    def refresh_employer_posting_vectors(self, rebuild: bool = False) -> dict[str, int]:
+        with self._transaction_cur() as cur:
+            cur.execute("SET LOCAL statement_timeout = 0")
+            cur.execute(_EMPLOYER_POSTING_VECTORS_SQL)
+            if rebuild:
+                cur.execute("TRUNCATE employer_posting_vectors")
+            # Every posting (vector owner) with an ad, open or closed, at a labelled employer.
+            # name_variants holds the exact spellings, so both branches use the company indexes.
+            cur.execute(
+                """
+                CREATE TEMP TABLE _epv ON COMMIT DROP AS
+                WITH names AS MATERIALIZED (
+                    SELECT DISTINCT v AS name, cs.employer_type AS t
+                      FROM company_stats cs, unnest(cs.name_variants) AS v
+                     WHERE cs.employer_type = ANY(%s)
+                ), m AS (
+                    SELECT COALESCE(j.canonical_job_uuid, j.job_uuid) AS cu, n.t
+                      FROM jobs j JOIN names n ON j.company_canonical = n.name
+                    UNION ALL
+                    SELECT COALESCE(j.canonical_job_uuid, j.job_uuid) AS cu, n.t
+                      FROM jobs j JOIN names n ON j.company_canonical IS NULL AND j.company_name = n.name
+                )
+                SELECT cu AS job_uuid, array_agg(DISTINCT t ORDER BY t) AS employer_types
+                  FROM m GROUP BY cu
+                """,
+                (list(_LABELLED_EMPLOYER_TYPES),),
+            )
+            cur.execute("CREATE UNIQUE INDEX ON _epv (job_uuid)")
+            cur.execute(
+                "DELETE FROM employer_posting_vectors v "
+                "WHERE NOT EXISTS (SELECT 1 FROM _epv w WHERE w.job_uuid = v.job_uuid)"
+            )
+            deleted = cur.rowcount
+            cur.execute(
+                "UPDATE employer_posting_vectors v SET employer_types = w.employer_types "
+                "FROM _epv w WHERE w.job_uuid = v.job_uuid AND v.employer_types IS DISTINCT FROM w.employer_types"
+            )
+            updated = cur.rowcount
+            cur.execute(
+                """
+                INSERT INTO employer_posting_vectors (job_uuid, embedding, employer_types)
+                SELECT w.job_uuid, e.embedding::halfvec(768), w.employer_types
+                  FROM _epv w
+                  JOIN job_embeddings e ON e.job_uuid = w.job_uuid AND e.embedding IS NOT NULL
+                 WHERE NOT EXISTS (SELECT 1 FROM employer_posting_vectors v WHERE v.job_uuid = w.job_uuid)
+                """
+            )
+            inserted = cur.rowcount
+            # after the first load: building on the loaded table beats row-by-row inserts
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS idx_employer_posting_vectors_hnsw "
+                "ON employer_posting_vectors USING hnsw (embedding halfvec_cosine_ops)"
+            )
+            cur.execute("SELECT count(*) FROM employer_posting_vectors")
+            return {"inserted": inserted, "updated": updated, "deleted": deleted, "total": cur.fetchone()[0]}
+
+    def get_employer_postings_ranked(
+        self,
+        query_embedding: Sequence[float],
+        employer_types: Sequence[str],
+        limit: int = 400,
+    ) -> list[tuple[str, float]]:
+        types = sorted({t for t in employer_types if t in _LABELLED_EMPLOYER_TYPES})
+        if not types:
+            return []
+        emb_str = json.dumps([float(x) for x in query_embedding])
+        limit = max(1, min(int(limit), 1000))
+        try:
+            with self._transaction_cur() as cur:
+                cur.execute("SET LOCAL statement_timeout = '6s'")
+                cur.execute(f"SET LOCAL hnsw.ef_search = {min(max(limit, 100), 1000)}")
+                if len(types) < len(_LABELLED_EMPLOYER_TYPES):
+                    # a subset (say government only) is a small share of the table: keep
+                    # scanning the index until the limit is filled (pgvector 0.8+)
+                    cur.execute("SET LOCAL hnsw.iterative_scan = 'relaxed_order'")
+                cur.execute(
+                    """
+                    SELECT v.job_uuid, (v.embedding <=> %s::halfvec(768)) AS distance
+                      FROM employer_posting_vectors v
+                     WHERE v.employer_types && %s::text[]
+                     ORDER BY distance ASC
+                     LIMIT %s
+                    """,
+                    (emb_str, types, limit),
+                )
+                return sorted(((r[0], float(r[1])) for r in cur.fetchall()), key=lambda r: r[1])
+        except psycopg2.errors.UndefinedTable:
+            return []  # not built yet: the caller keeps the previous behaviour
+        except psycopg2.Error as e:
+            logger.warning("labelled-employer posting search failed for %s: %s", types, e)
             return []
 
     def get_agency_company_keys(self) -> set[str]:

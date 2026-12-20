@@ -1,7 +1,11 @@
 """Load the curated employer labels (SGSAL-033) from scripts/seeds/company_labels.csv.
 
-The CSV is the source of truth: rows are upserted on match_key and keys no longer in the file
-are deleted. The whole file is validated before the database is touched; one bad row aborts.
+The CSV is the source of truth for the curated rows (``source = 'curated'``): they are upserted
+on match_key and curated keys no longer in the file are deleted. AI-assigned rows
+(``source = 'ai'``, SGSAL-036) are never edited here; after a load they are re-synced so that a
+curated row always wins. A row may carry the label ``none``: the company then gets no label and
+the AI answer for it is ignored. The whole file is validated before the database is touched;
+one bad row aborts.
 
     uv run python scripts/load_company_labels.py --dry-run     # print the diff, write nothing
     uv run python scripts/load_company_labels.py               # apply
@@ -19,7 +23,7 @@ import sys
 from pathlib import Path
 
 DEFAULT_CSV = Path(__file__).parent / "seeds" / "company_labels.csv"
-LABELS = {"government", "gov_linked", "major"}
+LABELS = {"government", "gov_linked", "major", "none"}
 KINDS = {"uen", "name"}
 REQUIRED = ("match_key", "match_kind", "label", "basis", "source_url")
 
@@ -100,7 +104,13 @@ def load(csv_path: Path | str, database_url: str, *, dry_run: bool, resolve: boo
             exists = cur.fetchone()[0]
             existing: dict[str, tuple] = {}
             if exists:
-                cur.execute("SELECT match_key, match_kind, label, basis, source_url FROM company_labels")
+                # before migration 031 there is no source column and every row is curated
+                cur.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('company_labels') "
+                    "AND attname = 'source' AND NOT attisdropped)"
+                )
+                curated_only = " WHERE source = 'curated'" if cur.fetchone()[0] else ""
+                cur.execute("SELECT match_key, match_kind, label, basis, source_url FROM company_labels" + curated_only)
                 existing = {r[0]: tuple(r[1:]) for r in cur.fetchall()}
             elif not dry_run:
                 raise LabelFileError("company_labels does not exist: apply scripts/migrations/030_employer_types.sql first")
@@ -113,15 +123,18 @@ def load(csv_path: Path | str, database_url: str, *, dry_run: bool, resolve: boo
                 execute_values(
                     cur,
                     """
-                    INSERT INTO company_labels (match_key, match_kind, label, basis, source_url) VALUES %s
+                    INSERT INTO company_labels (match_key, match_kind, label, basis, source_url, source) VALUES %s
                     ON CONFLICT (match_key) DO UPDATE SET
                         match_kind = EXCLUDED.match_kind, label = EXCLUDED.label,
-                        basis = EXCLUDED.basis, source_url = EXCLUDED.source_url
+                        basis = EXCLUDED.basis, source_url = EXCLUDED.source_url, source = 'curated'
                     """,
-                    [(r["match_key"], r["match_kind"], r["label"], r["basis"], r["source_url"]) for r in rows],
+                    [(r["match_key"], r["match_kind"], r["label"], r["basis"], r["source_url"], "curated") for r in rows],
                 )
                 if diff["delete"]:
-                    cur.execute("DELETE FROM company_labels WHERE match_key = ANY(%s)", (diff["delete"],))
+                    cur.execute(
+                        "DELETE FROM company_labels WHERE source = 'curated' AND match_key = ANY(%s)",
+                        (diff["delete"],),
+                    )
                 conn.commit()
         return diff
     finally:
@@ -141,7 +154,20 @@ def main() -> int:
         print("DATABASE_URL is not set", file=sys.stderr)
         return 2
     try:
+        parse_labels(args.csv)  # validate before the schema step below touches the database
+        store = None
+        if not args.dry_run:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+            from mcf.lib.storage.postgres_store import PostgresStore
+
+            store = PostgresStore(url)
+            if store.ensure_company_label_schema():
+                print("applied migration 031 (company_label_answers, company_labels.source)")
         diff = load(args.csv, url, dry_run=args.dry_run, resolve=args.dry_run)
+        if store is not None:
+            plan = store.sync_ai_company_labels()
+            print(f"AI rows re-synced: {len(plan['upsert'])} written, {len(plan['delete'])} removed")
+            store.close()
     except LabelFileError as e:
         print(f"Not loaded: {e}", file=sys.stderr)
         return 1

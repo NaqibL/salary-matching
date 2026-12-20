@@ -43,7 +43,7 @@ import {
 // ---------------------------------------------------------------------------
 
 /** Bump the date when the Findings page gets a new top entry (SGSAL-029). */
-const FINDINGS_BANNER_KEY = 'findings_banner_dismissed_2026-12-11'
+const FINDINGS_BANNER_KEY = 'findings_banner_dismissed_2026-12-20'
 
 function SalaryBar({
   offered,
@@ -495,8 +495,8 @@ export function LowballContent() {
     }
   }
 
-  // Refetch only the cards for the ticked employer categories. The verdict, percentile and pay
-  // range on screen stay as they are: the server computes them from the unscoped pool either way.
+  // Refetch for the ticked employer categories. SGSAL-036: the verdict, percentile and pay range
+  // change with them too (the server falls back to all employers when too few ads match).
   const loadCards = async (cats: EmployerCategory[], previous: EmployerCategory[]) => {
     const seq = ++scopeSeq.current
     setScopeLoading(true)
@@ -506,7 +506,7 @@ export function LowballContent() {
         title, description, salaryValue, selectedCompany || undefined, seniority || undefined, 20, null, cats,
       )
       if (seq !== scopeSeq.current) return // a newer choice (or a new search) superseded this one
-      setResult(prev => (prev ? { ...prev, similar_jobs: data.similar_jobs, cards_scope: data.cards_scope ?? null } : prev))
+      setResult(prev => (prev ? data : prev))
       setAppliedCats(cats)
       setFilters(EMPTY_FILTERS)
     } catch (err: unknown) {
@@ -573,7 +573,7 @@ export function LowballContent() {
       {!findingsDismissed && (
         <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm text-indigo-900 dark:border-indigo-800 dark:bg-indigo-900/20 dark:text-indigo-200">
           <p>
-            <span className="font-medium">New on 8 Nov:</span> open roles now come first, and recruitment agencies are labelled.{' '}
+            <span className="font-medium">New on 20 Dec:</span> about 1,400 large and government employers are now labelled, so you can limit similar roles to them.{' '}
             <Link href="/findings" className="underline underline-offset-2 hover:text-indigo-700">See what we found</Link>
           </p>
           <button
@@ -702,8 +702,9 @@ export function LowballContent() {
                       </span>
                       <span className="block mt-0.5 text-xs text-slate-400 dark:text-slate-500">
                         Similar roles will come only from government bodies, government-linked employers and
-                        major employers (listed companies, global groups, banks and the Big Four accounting firms). Recruitment agencies and
-                        every other employer are left out. The pay range still uses all employers.
+                        major employers (listed companies, global groups and other large or widely known organisations). Recruitment
+                        agencies and small or unlabelled employers are left out. The pay range is worked out from these
+                        employers&apos; ads too, when at least 20 similar ones state a salary.
                       </span>
                     </span>
                   </label>
@@ -770,6 +771,9 @@ export function LowballContent() {
           result.market_p50 != null &&
           result.market_p75 != null
         const hasSalary = result.offered_salary != null
+        // SGSAL-036: the employers the pay range was computed from, when a filter narrowed it
+        const rangeNoun = result.range_scope && appliedCats.length > 0 ? describeCategories(appliedCats) : ''
+        const rangeFellBack = appliedCats.length > 0 && !!result.cards_scope && !result.range_scope
 
         return (
           <div className="space-y-5">
@@ -793,13 +797,20 @@ export function LowballContent() {
                   <strong className="text-slate-800 dark:text-slate-200">
                     {ordinalPercentile(result.percentile)} percentile
                   </strong>{' '}
-                  of {result.salary_coverage} similar ads posted since Mar 2026 that state a salary.
+                  of {result.salary_coverage} similar ads{rangeNoun ? ` from ${rangeNoun}` : ''} posted since Mar 2026 that state a salary.
                 </p>
               )}
 
               {result.verdict === 'market_data' && !hasSalary && (
                 <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-                  Based on {result.salary_coverage} similar ads posted since Mar 2026 that state a salary.
+                  Based on {result.salary_coverage} similar ads{rangeNoun ? ` from ${rangeNoun}` : ''} posted since Mar 2026 that state a salary.
+                </p>
+              )}
+
+              {rangeFellBack && (
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+                  Fewer than 20 similar ads from {describeCategories(appliedCats)} state a salary, so this
+                  pay range uses all employers.
                 </p>
               )}
 
@@ -938,7 +949,9 @@ export function LowballContent() {
                   {(filtersHideSome || scopeNoun) && (
                     <p className="mb-3 px-1 text-xs text-slate-400 dark:text-slate-500">
                       {scopeNoun
-                        ? `Showing roles from ${scopeNoun} only. The pay range above is still based on all ${result.total_matched} matched roles.`
+                        ? (result.range_scope
+                            ? `Showing roles from ${scopeNoun} only. The pay range above uses the same employers.`
+                            : `Showing roles from ${scopeNoun} only. The pay range above uses all employers.`)
                         : `Filters only affect the cards below — the pay range above is still based on all ${result.total_matched} matched roles.`}
                     </p>
                   )}

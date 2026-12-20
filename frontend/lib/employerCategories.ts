@@ -30,7 +30,7 @@ export const EMPLOYER_CATEGORIES: ReadonlyArray<{
     label: 'Major employers',
     noun: 'major employers',
     tooltip:
-      'Part of a Straits Times Index company, a Fortune Global 500 company, a banking group with a full bank licence in Singapore, or a Big Four accounting network.',
+      'A large or widely known employer: the company or the group it belongs to is listed on a stock exchange, has about 1,000 staff or more, or is a name most people in Singapore would recognise. Most of these labels are assigned by an AI model; each tag shows its basis.',
   },
   {
     value: 'agency',
@@ -49,8 +49,9 @@ export const EMPLOYER_CATEGORIES: ReadonlyArray<{
 export const ALL_EMPLOYER_CATEGORIES: EmployerCategory[] = EMPLOYER_CATEGORIES.map((c) => c.value)
 
 /**
- * SGSAL-035: the set behind the checker's pre-search tick-box — every curated label, so no
- * recruitment agencies and no unlabelled employers.
+ * SGSAL-035: the set behind the checker's pre-search tick-box — every labelled employer that
+ * is not an agency (curated or, since SGSAL-036, AI-assigned), so no recruitment agencies and
+ * no unlabelled employers.
  */
 export const PUBLIC_AND_MAJOR: EmployerCategory[] = ['government', 'gov_linked', 'major']
 

@@ -289,6 +289,9 @@ export interface LowballResult {
   open_matched?: number | null
   /** SGSAL-033: employer type the cards were restricted to (null/absent = all employers) */
   cards_scope?: string | null
+  /** SGSAL-036: what the pay range and verdict were computed from. Equal to cards_scope when
+   *  enough similar ads at the chosen employers state a salary; null = all employers. */
+  range_scope?: string | null
 }
 
 // --- Posting groups / reposts (SGSAL-024) ---

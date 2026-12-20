@@ -351,6 +351,13 @@ def run_incremental_crawl(
         except Exception as e:  # noqa: BLE001
             print(f"Warning: company_stats refresh failed, skipping: {e}")
 
+        # SGSAL-036: vectors of ads at labelled employers, for the checker's employer-scoped
+        # pay range. Reads company_stats, so it runs after the refresh above. Non-fatal.
+        try:
+            store.refresh_employer_posting_vectors()
+        except Exception as e:  # noqa: BLE001
+            print(f"Warning: employer posting vectors refresh failed, skipping: {e}")
+
         # market_stats feeds the public dashboard (SGSAL-030). Depends on both views above. Non-fatal.
         try:
             store.refresh_market_stats()

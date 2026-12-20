@@ -38,3 +38,4 @@ Project prefix: `SGSAL`
 | [SGSAL-033](tickets/SGSAL-033.md) | Employer types — government, government-linked and major-employer labels, usable as a search filter | done | high |
 | [SGSAL-034](tickets/SGSAL-034.md) | Employer category filter — tick any mix of employer types on the checker and the companies page | done | high |
 | [SGSAL-035](tickets/SGSAL-035.md) | Checker — "Government and major employers only" tick-box before the search; label list review | done | high |
+| [SGSAL-036](tickets/SGSAL-036.md) | Company labelling task — one AI-assigned employer label per company (government, government-linked, major, none) | in-progress | high |

@@ -1,7 +1,8 @@
 import { Building2, Landmark, Network, Star } from 'lucide-react'
 import type { EmployerType } from '@/lib/types'
 
-/** SGSAL-033: one label per company. Each states a fact; `basis` says where it comes from. */
+/** SGSAL-033: one label per company. Each states a fact; `basis` says where it comes from.
+ *  SGSAL-036: most `major` labels are AI-assigned (company_labels.source = 'ai'). */
 export const EMPLOYER_LABEL: Record<EmployerType, string> = {
   agency: 'Recruitment agency',
   government: 'Government',
@@ -17,7 +18,7 @@ export const EMPLOYER_TOOLTIP: Record<EmployerType, string> = {
   gov_linked:
     'Government-linked: a public institution (autonomous university, public healthcare) or a company majority-owned by the government or Temasek.',
   major:
-    'Major employer: part of a Straits Times Index company, a Fortune Global 500 company, a banking group with a full bank licence in Singapore, or a Big Four accounting network.',
+    'Major employer: a large or widely known employer. The company or the group it belongs to is listed on a stock exchange, has about 1,000 staff or more, or is a name most people in Singapore would recognise. Most of these labels are assigned by an AI model.',
 }
 
 const ICON = { agency: Building2, government: Landmark, gov_linked: Network, major: Star } as const

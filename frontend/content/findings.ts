@@ -29,6 +29,22 @@ export interface FindingEntry {
 
 export const FINDINGS: FindingEntry[] = [
   {
+    slug: 'employer-labels-ai',
+    date: '20 Dec 2026',
+    kind: 'new',
+    headline: 'Every employer with a live ad has now been looked at, and about 1,400 are labelled as government or large.',
+    body: [
+      'The "Major employer" label used to mean a company sat on one of four published lists, which left out many large employers that most people would recognise. We replaced list-matching with a labelling task: an AI model looked at each of 12,922 employers one at a time, using its name, registered activity and recent job titles, and answered government, government-linked, major, or neither. "Major" now means the company, or the group it belongs to, is listed on a stock exchange, has about 1,000 staff or more, or is a name most people in Singapore would recognise. A small local office of a large group counts.',
+      'Only confident answers became labels, every tag still shows its basis when you hover over it, and where the model disagrees with an employer we had already labelled by hand (it matched 236 of 262), the hand-checked label is kept. The labels are assigned by AI from public knowledge, so some will be wrong. To use them, tick "Government and major employers only" on the salary checker before you search: the similar roles and the pay range then come only from these employers, and the range falls back to all employers when fewer than 20 of their similar ads state a salary. Most live ads are still from small firms, so labelled employers hold about 18% of live ads outside recruitment agencies.',
+    ],
+    figures: [
+      { value: '12,922', label: 'employers with live ads looked at one by one', asOf: '20 Dec 2026' },
+      { value: '1,177', label: 'employers newly labelled, almost all as Major employer', asOf: '20 Dec 2026' },
+      { value: '6% → 18%', label: 'share of live ads outside agencies that sit at a labelled employer', asOf: '20 Dec 2026' },
+    ],
+    changelogAnchor: 'sgsal-036-ai-assigned-employer-labels',
+  },
+  {
     slug: 'employer-types',
     date: '11 Dec 2026',
     kind: 'new',
@@ -192,6 +208,6 @@ export const GLOSSARY: Array<{ term: string; definition: string }> = [
   {
     term: 'Major employer',
     definition:
-      'Part of a Straits Times Index company, a Fortune Global 500 company, a banking group with a full bank licence in Singapore, or a Big Four accounting network. It describes size by published lists; it says nothing about pay or working conditions.',
+      'A large or widely known employer: the company, or the group it belongs to, is listed on a stock exchange, has about 1,000 staff or more, or is a name most people in Singapore would recognise. A small local office of a large group counts. Most of these labels are assigned by an AI model from public knowledge and a hand-checked list overrides it; each tag shows its basis. The label describes size; it says nothing about pay or working conditions.',
   },
 ]
